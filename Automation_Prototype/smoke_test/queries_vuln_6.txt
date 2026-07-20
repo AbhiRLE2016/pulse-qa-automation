@@ -1,0 +1,8 @@
+# 6 UI-equivalent vulnerability queries: 2 platforms × OS × 3 hostings
+# (severity = All Severities default, aging = All Aging default)
+Show vulnerabilities on Windows Server with type OS hosted OnPrem
+Show vulnerabilities on Windows Server with type OS hosted AWS-Domestic
+Show vulnerabilities on Windows Server with type OS hosted AWS-International
+Show vulnerabilities on Linux Server with type OS hosted OnPrem
+Show vulnerabilities on Linux Server with type OS hosted AWS-Domestic
+Show vulnerabilities on Linux Server with type OS hosted AWS-International

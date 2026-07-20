@@ -1,0 +1,481 @@
+-- =============================================================================
+-- Umbrella dashboard card — exact query reproducer
+-- =============================================================================
+-- Source file: annotetsec-mcp-client-performance-repo-/src/mastra/databases/UmbrellaMetricsClient.ts
+-- Card endpoint: POST /cards/get_all_metrics  body {"projectName":"umbrella","metricName":"umbrella",...}
+--
+-- All 8 SQL queries the client runs:
+--   Q1: SNAPSHOT_SUMMARY_SQL    — pure snapshot, no CMDB join (line 179)
+--   Q2: CMDB_COUNTS_SQL         — CMDB×snapshot join, coverage + per-OS (line 257)
+--   Q3: DEVICE_DETAILS_SQL      — NCR table (4 branches: outdated/inactive/not_installed/no_cmdb_match) (line 351)
+--   Q4: VERSION_DIST_SQL        — version distribution (line 481)
+--   Q5: getBlockListSummary     — destination lists (line 874)
+--   Q6: getSecurityCategories   — policy categories (line 895)
+--   Q7: getSyncHealth           — last sync run (line 905)
+--   Q8: getComplianceTrend      — 6-month trend chart (line 919)
+--
+-- ${_umbVersionUnion()} expansion:
+--   Today (2026-05-20, 16 days after release 2026-05-04, grace=30 days): EMPTY
+--   After GA (>= 30 days post-release): 'UNION SELECT ''5.1.17.3382'', 5, 1, 17, 3382'
+-- =============================================================================
+
+-- =============================================================================
+-- Q1. SNAPSHOT_SUMMARY_SQL (line 179) — pure snapshot, no CMDB
+-- Powers: kpi_strip "Installed" (raw snapshot count), latest_version,
+--         "Not Protecting" / per-status counts, swg/sync health metrics
+-- =============================================================================
+WITH ver_ranks AS (
+  SELECT agent_version,
+    ROW_NUMBER() OVER (ORDER BY version_major DESC NULLS LAST,
+      version_minor DESC NULLS LAST, version_patch DESC NULLS LAST,
+      version_build DESC NULLS LAST) AS rank
+  FROM (
+    SELECT DISTINCT agent_version, version_major, version_minor, version_patch, version_build
+    FROM umbrella_coverage_snapshot WHERE agent_version IS NOT NULL AND deleted_at IS NULL
+    -- ${_umbVersionUnion()} = empty during EA grace period (today)
+    -- = UNION SELECT '5.1.17.3382', 5, 1, 17, 3382 after GA
+  ) v
+)
+SELECT
+  COUNT(*) FILTER (WHERE COALESCE(vr.rank,99)<=2
+    AND u.last_sync_status IN ('Encrypted','Transparent','Off','TrustedCustomerNetwork'))          AS count_compliant,
+  COUNT(*) FILTER (WHERE COALESCE(vr.rank,99)>2
+    AND u.last_sync_status IN ('Encrypted','Transparent','Off','TrustedCustomerNetwork'))          AS count_outdated,
+  COUNT(*) FILTER (WHERE u.last_sync_status IN ('Open','Disabled','Uninstalled'))   AS count_inactive,
+  COUNT(*) FILTER (WHERE u.os_type='windows' AND COALESCE(vr.rank,99)<=2
+    AND u.last_sync_status IN ('Encrypted','Transparent','Off','TrustedCustomerNetwork'))          AS windows_compliant,
+  COUNT(*) FILTER (WHERE u.os_type='windows' AND COALESCE(vr.rank,99)>2
+    AND u.last_sync_status IN ('Encrypted','Transparent','Off','TrustedCustomerNetwork'))          AS windows_outdated,
+  COUNT(*) FILTER (WHERE u.os_type='windows'
+    AND u.last_sync_status IN ('Open','Disabled','Uninstalled'))                            AS windows_inactive,
+  COUNT(*) FILTER (WHERE u.os_type='macos' AND COALESCE(vr.rank,99)<=2
+    AND u.last_sync_status IN ('Encrypted','Transparent','Off','TrustedCustomerNetwork'))          AS macos_compliant,
+  COUNT(*) FILTER (WHERE u.os_type='macos' AND COALESCE(vr.rank,99)>2
+    AND u.last_sync_status IN ('Encrypted','Transparent','Off','TrustedCustomerNetwork'))          AS macos_outdated,
+  COUNT(*) FILTER (WHERE u.os_type='macos'
+    AND u.last_sync_status IN ('Open','Disabled','Uninstalled'))                            AS macos_inactive,
+  COUNT(*) FILTER (WHERE u.last_sync_status='Encrypted')                  AS status_encrypted,
+  COUNT(*) FILTER (WHERE u.last_sync_status='Off')                        AS status_off,
+  COUNT(*) FILTER (WHERE u.last_sync_status='Transparent')                AS status_transparent,
+  COUNT(*) FILTER (WHERE u.last_sync_status='Open')                       AS status_open,
+  COUNT(*) FILTER (WHERE u.swg_status ILIKE 'protected'
+    OR u.swg_status IN ('on','enabled'))                                  AS swg_protected,
+  COUNT(*) FILTER (WHERE u.swg_status = 'Off')                            AS swg_off,
+  COUNT(*) FILTER (WHERE u.swg_status IS NULL
+    OR (u.swg_status NOT ILIKE 'protected'
+        AND u.swg_status NOT IN ('on','enabled','Off')))                  AS swg_na,
+  COUNT(*) FILTER (WHERE u.last_sync >= NOW()-INTERVAL '24 hours')       AS synced_24h,
+  COUNT(*) FILTER (WHERE u.last_sync >= NOW()-INTERVAL '7 days'
+    AND u.last_sync < NOW()-INTERVAL '24 hours')                         AS synced_7d,
+  COUNT(*) FILTER (WHERE u.last_sync < NOW()-INTERVAL '30 days')         AS stale_over_30d,
+  COUNT(*) FILTER (WHERE u.last_sync_status = 'Encrypted'
+    AND u.status != 'encrypted')                                          AS protection_lost_count,
+  COUNT(*) FILTER (WHERE u.os_version_name LIKE 'Windows 11%')           AS os_win11,
+  COUNT(*) FILTER (WHERE u.os_version_name LIKE 'Windows 10%')           AS os_win10,
+  (SELECT agent_version FROM (
+    SELECT DISTINCT agent_version, version_major, version_minor, version_patch, version_build
+    FROM umbrella_coverage_snapshot WHERE deleted_at IS NULL AND agent_version IS NOT NULL
+  ) v ORDER BY version_major DESC NULLS LAST, version_minor DESC NULLS LAST,
+    version_patch DESC NULLS LAST, version_build DESC NULLS LAST LIMIT 1)  AS latest_version,
+  (SELECT agent_version FROM (
+    SELECT DISTINCT agent_version, version_major, version_minor, version_patch, version_build
+    FROM umbrella_coverage_snapshot WHERE deleted_at IS NULL AND agent_version IS NOT NULL AND os_type='windows'
+  ) v ORDER BY version_major DESC NULLS LAST, version_minor DESC NULLS LAST,
+    version_patch DESC NULLS LAST, version_build DESC NULLS LAST LIMIT 1)  AS windows_latest_version,
+  (SELECT agent_version FROM (
+    SELECT DISTINCT agent_version, version_major, version_minor, version_patch, version_build
+    FROM umbrella_coverage_snapshot WHERE deleted_at IS NULL AND agent_version IS NOT NULL AND os_type='macos'
+  ) v ORDER BY version_major DESC NULLS LAST, version_minor DESC NULLS LAST,
+    version_patch DESC NULLS LAST, version_build DESC NULLS LAST LIMIT 1)  AS macos_latest_version,
+  (SELECT COUNT(*) FROM umbrella_networks)                                 AS protected_networks,
+  MAX(u.last_sync)::TEXT                                                   AS last_sync_ts
+FROM umbrella_coverage_snapshot u
+LEFT JOIN ver_ranks vr ON vr.agent_version = u.agent_version
+WHERE u.deleted_at IS NULL;
+
+-- =============================================================================
+-- Q2. CMDB_COUNTS_SQL (line 257) — CMDB×snapshot join (kiosk excluded)
+-- Powers: Coverage %, Not Installed, per-OS COMPLIANT/OUTDATED/INACTIVE,
+--         NO CMDB MATCH counts, cmdb_total denominator.
+-- Kiosk exclusion: hostnames starting with hrk-/krk-/nsok- + appliance/syntax filters.
+-- =============================================================================
+WITH cmdb AS (
+  SELECT DISTINCT ON (LOWER(computer_name))
+    LOWER(computer_name)              AS name_lower,
+    LOWER(COALESCE(os_type,''))       AS os_lower
+  FROM cmdb_workstations_new
+  WHERE deleted_at IS NULL
+    AND LOWER(computer_name) NOT LIKE 'hrk-%'
+    AND LOWER(computer_name) NOT LIKE 'krk-%'
+    AND LOWER(computer_name) NOT LIKE 'nsok-%'
+    AND (short_description IS NULL OR LOWER(short_description) NOT LIKE '%appliance%')
+    AND (hosted_at        IS NULL OR LOWER(hosted_at)        NOT LIKE '%syntax%')
+  ORDER BY LOWER(computer_name),
+    CASE WHEN os_type IS NOT NULL THEN 1 ELSE 2 END
+),
+snap_vr AS (
+  SELECT agent_version,
+    ROW_NUMBER() OVER (ORDER BY version_major DESC NULLS LAST,
+      version_minor DESC NULLS LAST, version_patch DESC NULLS LAST,
+      version_build DESC NULLS LAST) AS rank
+  FROM (
+    SELECT DISTINCT agent_version, version_major, version_minor, version_patch, version_build
+    FROM umbrella_coverage_snapshot WHERE agent_version IS NOT NULL AND deleted_at IS NULL
+  ) v
+),
+snap AS (
+  SELECT DISTINCT ON (LOWER(COALESCE(host_name,name)))
+    LOWER(COALESCE(host_name,name))  AS name_lower,
+    os_type,
+    last_sync_status,
+    last_sync,
+    agent_version
+  FROM umbrella_coverage_snapshot
+  WHERE deleted_at IS NULL
+  ORDER BY LOWER(COALESCE(host_name,name)), last_sync DESC NULLS LAST
+),
+cmdb_join AS (
+  SELECT c.name_lower, c.os_lower,
+    (s.name_lower IS NOT NULL)   AS has_snap,
+    s.last_sync_status,
+    s.last_sync,
+    COALESCE(vr.rank, 99)        AS ver_rank
+  FROM cmdb c
+  LEFT JOIN snap    s  ON s.name_lower    = c.name_lower
+  LEFT JOIN snap_vr vr ON vr.agent_version = s.agent_version
+),
+snap_join AS (
+  SELECT s.name_lower, s.os_type, (c.name_lower IS NOT NULL) AS has_cmdb
+  FROM snap s LEFT JOIN cmdb c ON c.name_lower = s.name_lower
+)
+SELECT
+  COUNT(*)                                                                      AS cmdb_total,
+  COUNT(*) FILTER (WHERE NOT has_snap)                                          AS not_installed,
+  COUNT(*) FILTER (WHERE os_lower LIKE '%windows%')                             AS windows_cmdb,
+  COUNT(*) FILTER (WHERE os_lower LIKE '%mac%')                                 AS macos_cmdb,
+  COUNT(*) FILTER (WHERE os_lower LIKE '%windows%' AND NOT has_snap)            AS windows_not_installed,
+  COUNT(*) FILTER (WHERE os_lower LIKE '%mac%'     AND NOT has_snap)            AS macos_not_installed,
+  COUNT(*) FILTER (WHERE has_snap AND os_lower LIKE '%windows%'
+    AND ver_rank <= 2
+    AND last_sync_status IN ('Encrypted','Transparent','Off','TrustedCustomerNetwork'))                  AS windows_compliant,
+  COUNT(*) FILTER (WHERE has_snap AND os_lower LIKE '%windows%'
+    AND ver_rank > 2
+    AND last_sync_status IN ('Encrypted','Transparent','Off','TrustedCustomerNetwork'))                  AS windows_outdated,
+  COUNT(*) FILTER (WHERE has_snap AND os_lower LIKE '%windows%'
+    AND last_sync_status IN ('Open','Disabled','Uninstalled'))                  AS windows_inactive,
+  COUNT(*) FILTER (WHERE has_snap AND os_lower LIKE '%mac%'
+    AND ver_rank <= 2
+    AND last_sync_status IN ('Encrypted','Transparent','Off','TrustedCustomerNetwork'))                  AS macos_compliant,
+  COUNT(*) FILTER (WHERE has_snap AND os_lower LIKE '%mac%'
+    AND ver_rank > 2
+    AND last_sync_status IN ('Encrypted','Transparent','Off','TrustedCustomerNetwork'))                  AS macos_outdated,
+  COUNT(*) FILTER (WHERE has_snap AND os_lower LIKE '%mac%'
+    AND last_sync_status IN ('Open','Disabled','Uninstalled'))                  AS macos_inactive,
+  COUNT(*) FILTER (WHERE has_snap
+      AND ver_rank <= 2
+      AND last_sync_status IN ('Encrypted','Transparent','Off','TrustedCustomerNetwork'))                  AS total_compliant,
+  COUNT(*) FILTER (WHERE has_snap
+      AND ver_rank > 2
+      AND last_sync_status IN ('Encrypted','Transparent','Off','TrustedCustomerNetwork'))                  AS total_outdated,
+  COUNT(*) FILTER (WHERE has_snap
+      AND last_sync_status IN ('Open','Disabled','Uninstalled'))                  AS total_inactive,
+  (SELECT COUNT(*) FROM snap_join WHERE NOT has_cmdb)                           AS no_cmdb_match,
+  (SELECT COUNT(*) FROM snap_join WHERE NOT has_cmdb AND os_type='windows')     AS windows_no_cmdb_match,
+  (SELECT COUNT(*) FROM snap_join WHERE NOT has_cmdb AND os_type='macos')       AS macos_no_cmdb_match
+FROM cmdb_join;
+
+-- =============================================================================
+-- Q3. DEVICE_DETAILS_SQL (line 351) — NCR table (4 branches via UNION ALL)
+-- Powers: non_compliant_workstations[] (the NCR table on the dashboard)
+-- =============================================================================
+WITH ver_ranks AS (
+  SELECT agent_version,
+    ROW_NUMBER() OVER (ORDER BY version_major DESC NULLS LAST,
+      version_minor DESC NULLS LAST, version_patch DESC NULLS LAST,
+      version_build DESC NULLS LAST) AS rank
+  FROM (
+    SELECT DISTINCT agent_version, version_major, version_minor, version_patch, version_build
+    FROM umbrella_coverage_snapshot WHERE agent_version IS NOT NULL AND deleted_at IS NULL
+  ) v
+),
+latest_ver AS (
+  SELECT agent_version AS latest_version FROM ver_ranks WHERE rank = 1 LIMIT 1
+),
+cmdb_names AS (
+  SELECT DISTINCT ON (LOWER(computer_name))
+    LOWER(computer_name)            AS nl,
+    LOWER(COALESCE(os_type, ''))    AS os_lower
+  FROM cmdb_workstations_new
+  WHERE deleted_at IS NULL
+    AND LOWER(computer_name) NOT LIKE 'hrk-%'
+    AND LOWER(computer_name) NOT LIKE 'krk-%'
+    AND LOWER(computer_name) NOT LIKE 'nsok-%'
+    AND (short_description IS NULL OR LOWER(short_description) NOT LIKE '%appliance%')
+    AND (hosted_at        IS NULL OR LOWER(hosted_at)        NOT LIKE '%syntax%')
+  ORDER BY LOWER(computer_name),
+    CASE WHEN os_type IS NOT NULL THEN 1 ELSE 2 END
+),
+snap AS (
+  SELECT DISTINCT ON (LOWER(COALESCE(u.host_name, u.name)))
+    LOWER(COALESCE(u.host_name, u.name)) AS host_lower,
+    COALESCE(LEFT(u.name,50),'Unknown') AS name,
+    CASE u.os_type WHEN 'windows' THEN 'Windows' WHEN 'macos' THEN 'macOS'
+      WHEN 'linux' THEN 'Linux' WHEN 'chromeos' THEN 'ChromeOS'
+      ELSE COALESCE(u.os_type,'Unknown') END AS os,
+    u.agent_version, u.os_version_name, u.swg_status, u.last_sync, u.status, u.last_sync_status,
+    COALESCE(vr.rank, 99) AS ver_rank
+  FROM umbrella_coverage_snapshot u
+  LEFT JOIN ver_ranks vr ON vr.agent_version = u.agent_version
+  WHERE u.deleted_at IS NULL
+  ORDER BY LOWER(COALESCE(u.host_name, u.name)), u.last_sync DESC NULLS LAST
+)
+SELECT name, os, department, status, client_version, latest_for_os, last_sync, os_version_name, swg_status, days_since_sync
+FROM (
+  -- Branch 1: version_outdated — CMDB-matched only, OS from CMDB
+  SELECT s.name,
+    CASE WHEN cn.os_lower LIKE '%windows%' THEN 'Windows'
+         WHEN cn.os_lower LIKE '%mac%'     THEN 'macOS'
+         WHEN cn.os_lower LIKE '%linux%'   THEN 'Linux'
+         ELSE 'Unknown' END AS os,
+    '' AS department, 'version_outdated' AS status,
+    COALESCE(s.agent_version,'--') AS client_version,
+    COALESCE(lv.latest_version,'--') AS latest_for_os,
+    COALESCE(TO_CHAR(s.last_sync,'YYYY-MM-DD"T"HH24:MI:SS'),'—') AS last_sync,
+    COALESCE(s.os_version_name,'') AS os_version_name,
+    COALESCE(s.swg_status,'N/A') AS swg_status,
+    COALESCE(EXTRACT(DAY FROM (NOW()-s.last_sync))::int,-1) AS days_since_sync
+  FROM snap s
+  INNER JOIN cmdb_names cn ON cn.nl = s.host_lower
+  CROSS JOIN latest_ver lv
+  WHERE s.ver_rank > 2 AND s.last_sync_status IN ('Encrypted','Transparent','Off','TrustedCustomerNetwork')
+  UNION ALL
+  -- Branch 2: inactive (disabled or uninstalled)
+  SELECT s.name,
+    CASE WHEN cn.os_lower LIKE '%windows%' THEN 'Windows'
+         WHEN cn.os_lower LIKE '%mac%'     THEN 'macOS'
+         WHEN cn.os_lower LIKE '%linux%'   THEN 'Linux'
+         ELSE 'Unknown' END AS os,
+    '' AS department, 'inactive' AS status,
+    COALESCE(s.agent_version,'--'), COALESCE(lv.latest_version,'--'),
+    COALESCE(TO_CHAR(s.last_sync,'YYYY-MM-DD"T"HH24:MI:SS'),'—'),
+    COALESCE(s.os_version_name,''), COALESCE(s.swg_status,'N/A'),
+    COALESCE(EXTRACT(DAY FROM (NOW()-s.last_sync))::int,-1)
+  FROM snap s
+  INNER JOIN cmdb_names cn ON cn.nl = s.host_lower
+  CROSS JOIN latest_ver lv
+  WHERE s.last_sync_status IN ('Open','Disabled','Uninstalled')
+  UNION ALL
+  -- Branch 3: not_installed — DISTINCT ON in subquery
+  SELECT ni.nm, ni.os, ni.dept, 'not_installed', '--', lv.latest_version, '—', '', 'N/A', -1
+  FROM (
+    SELECT DISTINCT ON (LOWER(c.computer_name))
+      COALESCE(LEFT(c.computer_name,50),'Unknown') AS nm,
+      CASE WHEN LOWER(c.os_type) LIKE '%windows%' THEN 'Windows'
+           WHEN LOWER(c.os_type) LIKE '%mac%'     THEN 'macOS'
+           WHEN LOWER(c.os_type) LIKE '%linux%'   THEN 'Linux'
+           ELSE COALESCE(c.os_type,'Unknown') END AS os,
+      COALESCE(c.department,'') AS dept
+    FROM cmdb_workstations_new c
+    LEFT JOIN snap s ON s.host_lower = LOWER(c.computer_name)
+    WHERE c.deleted_at IS NULL
+      AND LOWER(c.computer_name) NOT LIKE 'hrk-%'
+      AND LOWER(c.computer_name) NOT LIKE 'krk-%'
+      AND LOWER(c.computer_name) NOT LIKE 'nsok-%'
+      AND (c.short_description IS NULL OR LOWER(c.short_description) NOT LIKE '%appliance%')
+      AND (c.hosted_at        IS NULL OR LOWER(c.hosted_at)        NOT LIKE '%syntax%')
+      AND s.host_lower IS NULL
+    ORDER BY LOWER(c.computer_name),
+      CASE WHEN c.os_type IS NOT NULL THEN 1 ELSE 2 END,
+      CASE WHEN c.ip_address IS NOT NULL THEN 1 ELSE 2 END,
+      c.snow_updated_on DESC NULLS LAST
+  ) ni, latest_ver lv
+  UNION ALL
+  -- Branch 4: no_cmdb_match (snapshot with no non-kiosk CMDB match)
+  SELECT s.name, s.os, '' AS department, 'no_cmdb_match' AS status,
+    COALESCE(s.agent_version,'--'), COALESCE(lv.latest_version,'--'),
+    COALESCE(TO_CHAR(s.last_sync,'YYYY-MM-DD"T"HH24:MI:SS'),'—'),
+    COALESCE(s.os_version_name,''), COALESCE(s.swg_status,'N/A'),
+    COALESCE(EXTRACT(DAY FROM (NOW()-s.last_sync))::int,-1)
+  FROM snap s
+  LEFT JOIN cmdb_names cn ON cn.nl = s.host_lower
+  CROSS JOIN latest_ver lv
+  WHERE cn.nl IS NULL
+) all_rows
+ORDER BY CASE status WHEN 'not_installed' THEN 1 WHEN 'version_outdated' THEN 2 WHEN 'inactive' THEN 3 ELSE 4 END,
+  days_since_sync DESC NULLS LAST
+LIMIT 2000;
+
+-- =============================================================================
+-- Q4. VERSION_DIST_SQL (line 481) — version distribution table
+-- Powers: version_distribution[] (per-version count per OS)
+-- =============================================================================
+WITH ver_ranks AS (
+  SELECT agent_version,
+    ROW_NUMBER() OVER (ORDER BY version_major DESC NULLS LAST,
+      version_minor DESC NULLS LAST, version_patch DESC NULLS LAST,
+      version_build DESC NULLS LAST) AS rank
+  FROM (
+    SELECT DISTINCT agent_version, version_major, version_minor, version_patch, version_build
+    FROM umbrella_coverage_snapshot WHERE agent_version IS NOT NULL AND deleted_at IS NULL
+  ) v
+)
+SELECT
+  u.agent_version AS version,
+  COUNT(*) FILTER (WHERE u.os_type='macos')::int AS mac,
+  COUNT(*) FILTER (WHERE u.os_type='windows')::int AS windows,
+  COUNT(*)::int AS grand_total,
+  vr.rank::int AS rank,
+  CASE vr.rank WHEN 1 THEN 'Latest (N)' WHEN 2 THEN 'N-1' WHEN 3 THEN 'N-2'
+    ELSE 'N-'||(vr.rank-1)||'+' END AS aging
+FROM umbrella_coverage_snapshot u
+JOIN ver_ranks vr ON vr.agent_version = u.agent_version
+WHERE u.deleted_at IS NULL AND u.agent_version IS NOT NULL
+GROUP BY u.agent_version, vr.rank
+ORDER BY vr.rank;
+
+-- =============================================================================
+-- Q5. getBlockListSummary (line 874) — destination lists
+-- Powers: blocklist_data[] (the "Block Lists" card)
+-- =============================================================================
+SELECT name, access,
+  COALESCE(destination_count, 0)::int as destination_count,
+  COALESCE((raw_payload->'meta'->>'domainCount')::int, 0) as domain_count,
+  COALESCE((raw_payload->'meta'->>'urlCount')::int, 0) as url_count,
+  COALESCE((raw_payload->'meta'->>'ipCount')::int, 0) as ip_count,
+  COALESCE(is_global, false) as is_global,
+  CASE WHEN access='block' THEN 'block' WHEN access='allow' THEN 'allow' ELSE 'policy' END as list_type
+FROM umbrella_destination_lists
+ORDER BY CASE access WHEN 'block' THEN 1 WHEN 'allow' THEN 2 ELSE 3 END, destination_count DESC;
+
+-- =============================================================================
+-- Q6. getSecurityCategories (line 895) — policy categories
+-- Powers: security_categories[]
+-- =============================================================================
+SELECT label as name, umbrella_category_id::int as id,
+       category_type, COALESCE(description,'') as description
+FROM umbrella_policy_categories ORDER BY category_type, label;
+
+-- =============================================================================
+-- Q7. getSyncHealth (line 905) — last sync run
+-- Powers: sync_health.{started_at,status,duration_ms,devices_fetched}
+-- =============================================================================
+SELECT started_at::text, status, roaming_computers_fetched, duration_ms
+FROM umbrella_sync_runs WHERE status='success' ORDER BY started_at DESC LIMIT 1;
+
+-- =============================================================================
+-- Q8. getComplianceTrend (line 919) — 6-month trend
+-- Powers: compliance_history[] (the "Coverage & Compliance Trend" chart)
+-- =============================================================================
+SELECT DISTINCT ON (date_trunc('month', r.started_at))
+  to_char(date_trunc('month', r.started_at), 'YYYY-MM') AS month,
+  s.total_cmdb_workstations, s.count_compliant, s.count_version_outdated, s.count_stale,
+  s.count_version_outdated AS count_outdated,
+  s.count_not_deployed, s.count_inactive, s.count_decommissioned,
+  s.coverage_pct, s.per_os_breakdown
+FROM umbrella_compliance_summary s
+JOIN umbrella_sync_runs r ON r.id = s.sync_run_id
+WHERE r.run_mode IN ('live','one_time') AND r.status='success'
+ORDER BY date_trunc('month', r.started_at) DESC, r.started_at DESC
+LIMIT 6;
+
+
+-- =============================================================================
+-- FINAL REPRODUCER — single result row with all dashboard card numbers
+-- =============================================================================
+-- Combines Q1 (snapshot) + Q2 (CMDB join) outputs.
+-- Expected for QA1 (2026-05-20):
+--   coverage_pct  = 94.2  (snap.has_snap / cmdb_total in CMDB-only universe)
+--   installed     = 4,715 (raw snapshot count with last_sync_status known)
+--   not_installed = 292   (CMDB rows where NOT has_snap)
+--   protected     = 4,670 (snap status='Encrypted')
+--   compliant     = 4,526 (CMDB×snap has_snap AND ver_rank<=2 AND active sync_status)
+--   ver_outdated  = 189   (CMDB×snap has_snap AND ver_rank>2 AND active sync_status)
+--   inactive      = 29    (CMDB×snap has_snap AND sync_status IN open/disabled/uninstalled)
+--   no_cmdb_match = 261   (snap with no CMDB match)
+-- =============================================================================
+WITH
+snap_vr AS (
+  SELECT agent_version,
+    ROW_NUMBER() OVER (ORDER BY version_major DESC NULLS LAST,
+      version_minor DESC NULLS LAST, version_patch DESC NULLS LAST,
+      version_build DESC NULLS LAST) AS rank
+  FROM (SELECT DISTINCT agent_version, version_major, version_minor, version_patch, version_build
+        FROM umbrella_coverage_snapshot WHERE agent_version IS NOT NULL AND deleted_at IS NULL) v
+),
+cmdb AS (
+  SELECT DISTINCT ON (LOWER(computer_name))
+    LOWER(computer_name) AS name_lower, LOWER(COALESCE(os_type,'')) AS os_lower
+  FROM cmdb_workstations_new
+  WHERE deleted_at IS NULL
+    AND LOWER(computer_name) NOT LIKE 'hrk-%' AND LOWER(computer_name) NOT LIKE 'krk-%'
+    AND LOWER(computer_name) NOT LIKE 'nsok-%'
+    AND (short_description IS NULL OR LOWER(short_description) NOT LIKE '%appliance%')
+    AND (hosted_at IS NULL OR LOWER(hosted_at) NOT LIKE '%syntax%')
+  ORDER BY LOWER(computer_name), CASE WHEN os_type IS NOT NULL THEN 1 ELSE 2 END
+),
+snap AS (
+  SELECT DISTINCT ON (LOWER(COALESCE(host_name,name)))
+    LOWER(COALESCE(host_name,name)) AS name_lower, os_type, last_sync_status, agent_version
+  FROM umbrella_coverage_snapshot WHERE deleted_at IS NULL
+  ORDER BY LOWER(COALESCE(host_name,name)), last_sync DESC NULLS LAST
+),
+cmdb_join AS (
+  SELECT c.name_lower, c.os_lower,
+    (s.name_lower IS NOT NULL) AS has_snap, s.last_sync_status,
+    COALESCE(vr.rank,99) AS ver_rank
+  FROM cmdb c
+  LEFT JOIN snap s ON s.name_lower = c.name_lower
+  LEFT JOIN snap_vr vr ON vr.agent_version = s.agent_version
+),
+snap_join AS (
+  SELECT s.name_lower, s.os_type, s.last_sync_status, (c.name_lower IS NOT NULL) AS has_cmdb
+  FROM snap s LEFT JOIN cmdb c ON c.name_lower = s.name_lower
+),
+snapshot_totals AS (
+  -- These match the formulas in UmbrellaMetricsClient.ts:765-766:
+  --   protected_count     = statusEncrypted + statusTransparent + statusOpen
+  --   not_protecting_count = statusOff
+  SELECT
+    COUNT(*) FILTER (WHERE last_sync_status IN ('Encrypted','Transparent','Open'))           AS protected,
+    COUNT(*) FILTER (WHERE last_sync_status = 'Off')                                         AS not_protecting,
+    COUNT(*) FILTER (WHERE os_type='windows')                                                AS snap_windows,
+    COUNT(*) FILTER (WHERE os_type='macos')                                                  AS snap_macos
+  FROM umbrella_coverage_snapshot
+  WHERE deleted_at IS NULL
+),
+cmdb_totals AS (
+  SELECT
+    COUNT(*)                                          AS cmdb_total,
+    COUNT(*) FILTER (WHERE NOT has_snap)              AS not_installed,
+    COUNT(*) FILTER (WHERE has_snap AND ver_rank<=2 AND last_sync_status IN ('Encrypted','Transparent','Off','TrustedCustomerNetwork'))  AS compliant,
+    COUNT(*) FILTER (WHERE has_snap AND ver_rank>2 AND last_sync_status IN ('Encrypted','Transparent','Off','TrustedCustomerNetwork'))   AS ver_outdated,
+    COUNT(*) FILTER (WHERE has_snap AND last_sync_status IN ('Open','Disabled','Uninstalled'))    AS inactive,
+    COUNT(*) FILTER (WHERE os_lower LIKE '%windows%')                                              AS windows_cmdb,
+    COUNT(*) FILTER (WHERE os_lower LIKE '%mac%')                                                  AS macos_cmdb
+  FROM cmdb_join
+),
+nocmdb_total AS (
+  SELECT
+    COUNT(*) FILTER (WHERE NOT has_cmdb) AS no_cmdb_match
+  FROM snap_join
+)
+SELECT
+  ROUND( ((ct.cmdb_total - ct.not_installed)::NUMERIC / NULLIF(ct.cmdb_total,0)) * 1000) / 10 AS coverage_pct,
+  ct.cmdb_total                                                                              AS cmdb_workstations,
+  -- Installed = countCompliant + countOutdated (UmbrellaMetricsClient.ts:681 "Installed=c+o")
+  (ct.compliant + ct.ver_outdated)                                                           AS installed,
+  ct.not_installed                                                                           AS not_installed,
+  -- Protected = encrypted + transparent + open (UmbrellaMetricsClient.ts:765)
+  st.protected                                                                               AS protected,
+  -- Not Protecting = statusOff (UmbrellaMetricsClient.ts:766)
+  st.not_protecting                                                                          AS not_protecting,
+  ct.compliant                                                                               AS compliant,
+  ct.ver_outdated                                                                            AS ver_outdated,
+  ct.inactive                                                                                AS inactive,
+  nc.no_cmdb_match                                                                           AS no_cmdb_match,
+  ct.windows_cmdb                                                                            AS windows_footprint,
+  ct.macos_cmdb                                                                              AS macos_footprint,
+  GREATEST(0, ct.cmdb_total - ct.windows_cmdb - ct.macos_cmdb)                               AS unknown_footprint,
+  -- Sum check: bucket counts add up to cmdb_total
+  (ct.compliant + ct.ver_outdated + ct.inactive + ct.not_installed)                          AS sum_check_cmdb_total
+FROM snapshot_totals st, cmdb_totals ct, nocmdb_total nc;

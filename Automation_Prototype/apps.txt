@@ -1,0 +1,36 @@
+bookfairs us
+bookfairs ca
+schl cmdm
+sfdc
+aem-corp
+nwri
+enterprise
+teachables
+amazon mq
+amazon sftp
+is common services
+kafka
+kong
+message bridge
+mqseries/messagebroker/ics
+payment portal
+fatpipe pos
+iam services
+myscholastic
+aso_tcb
+stored value
+classroom magazines
+reading clubs online us
+reading clubs online ca
+core services
+state program
+data engineering
+data lake engineering
+erp services
+otm services
+fusion
+wmi
+otc ebs services
+ecms
+pmdm
+royalties

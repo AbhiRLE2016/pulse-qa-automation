@@ -1,0 +1,55 @@
+# Smoke test 19-05-2026 — QA1 + QA2 + PROD (40 queries × 6 buckets × fresh app set)
+# New apps vs last runs: amazon sftp, data lake engineering, is common services,
+# message bridge, otc ebs services, reading clubs online ca, schl cmdm, wmi
+
+# ===== Sonarqube (8) =====
+Code quality for amazon sftp
+Code quality for data lake engineering
+Code quality for is common services
+Code quality for message bridge
+Code coverage for otc ebs services
+maintainability for reading clubs online ca
+Code reliability for schl cmdm
+Code quality for wmi
+
+# ===== Jira (8) =====
+Defects for amazon sftp
+Defects for data lake engineering
+Defects for is common services
+Defects for message bridge
+Open defects for otc ebs services
+Production defects for reading clubs online ca
+Functional quality posture for schl cmdm
+Defects for wmi
+
+# ===== Datadog (7) =====
+Latency times for amazon sftp
+Page load times for data lake engineering
+Latency times for is common services
+Page load times for message bridge
+Latency times for otc ebs services
+Page load times for reading clubs online ca
+Latency times for wmi
+
+# ===== Statuspage (7) =====
+Incidents for amazon sftp
+Uptime percentage for data lake engineering
+Incidents for is common services
+Mtta for message bridge
+Mttr for otc ebs services
+emergency change requests for reading clubs online ca
+Incidents for wmi
+
+# ===== Sprint Data (5) =====
+Sprint data for amazon sftp
+Sprint data for data lake engineering
+Sprint data for is common services
+Sprint data for message bridge
+Sprint data for wmi
+
+# ===== Snyk (5) =====
+vulnerability dependencies for amazon sftp
+vulnerability dependencies for data lake engineering
+vulnerability dependencies for is common services
+vulnerability dependencies for message bridge
+vulnerability dependencies for schl cmdm

@@ -1,0 +1,477 @@
+-- =============================================================================
+-- SentinelOne dashboard card — exact query reproducer (QA1, 2026-05-20)
+-- =============================================================================
+-- Source file: annotetsec-mcp-client-performance-repo-/src/mastra/databases/SentinelOneMetricsClient.ts
+-- Card endpoint: POST /cards/get_all_metrics  body {"projectName":"sentinelone","metricName":"sentinelone",...}
+--
+-- This file contains ALL 10 SQL queries the client runs (in one Promise.all)
+-- plus a single FINAL REPRODUCER that produces the exact card numbers in one shot.
+-- =============================================================================
+
+-- =============================================================================
+-- Q1. agentCounts — file lines 475-484
+-- Powers: agent_counts.{total,active,decommissioned,uninstalled,inactive}
+-- NOTE: `active` here (operational_state='na' count) is NOT what the card shows
+-- as "Active S1 Agents" — that field is derived in TS (see FINAL REPRODUCER).
+-- =============================================================================
+SELECT
+    COUNT(*)::INT                                              AS total,
+    COUNT(*) FILTER (WHERE operational_state = 'na')::INT      AS active,
+    COUNT(*) FILTER (WHERE is_decommissioned = TRUE)::INT      AS decommissioned,
+    COUNT(*) FILTER (WHERE is_uninstalled = TRUE)::INT         AS uninstalled,
+    COUNT(*) FILTER (WHERE operational_state != 'na')::INT     AS inactive
+FROM public.s1_coverage_snapshot
+WHERE deleted_at IS NULL AND machine_type IN ('desktop','laptop','server');
+
+-- =============================================================================
+-- Q2. threat_summary — file lines 419-427
+-- Powers: threat_summary.{infected_agents,total_threats,agents_with_threats}
+-- =============================================================================
+SELECT
+    COUNT(*) FILTER (WHERE infected = TRUE)::INT AS infected_agents,
+    COALESCE(SUM((raw_payload->>'threatCount')::INT), 0)::INT AS total_threats,
+    COUNT(*) FILTER (WHERE (raw_payload->>'threatCount')::INT > 0)::INT AS agents_with_threats
+FROM public.s1_coverage_snapshot
+WHERE deleted_at IS NULL AND operational_state = 'na'
+  AND machine_type IN ('desktop','laptop','server');
+
+-- =============================================================================
+-- Q3. network_status — file lines 430-436
+-- Powers: network_status[]
+-- =============================================================================
+SELECT network_status::TEXT AS status, COUNT(*)::INT AS count
+FROM public.s1_coverage_snapshot
+WHERE deleted_at IS NULL AND operational_state = 'na'
+  AND machine_type IN ('desktop','laptop','server')
+GROUP BY network_status ORDER BY count DESC;
+
+-- =============================================================================
+-- Q4. latest_versions (fleet top-1 + top-2 per OS) — file lines 442-462
+-- Powers: latest_versions[] (blended with S1 API apiLatest)
+-- =============================================================================
+WITH fleet AS (
+    SELECT DISTINCT os_type::TEXT AS os_type, agent_version
+    FROM public.s1_coverage_snapshot
+    WHERE deleted_at IS NULL AND agent_version IS NOT NULL
+      AND agent_version !~ '[^0-9.]'
+      AND LOWER(os_type::TEXT) IN ('windows','macos','linux')
+),
+ranked AS (
+    SELECT os_type, agent_version,
+        ROW_NUMBER() OVER (
+            PARTITION BY os_type
+            ORDER BY string_to_array(agent_version,'.')::int[] DESC
+        ) AS rn
+    FROM fleet
+)
+SELECT os_type,
+    MAX(agent_version) FILTER (WHERE rn = 1) AS fleet_top1,
+    MAX(agent_version) FILTER (WHERE rn = 2) AS fleet_top2
+FROM ranked GROUP BY os_type;
+
+-- =============================================================================
+-- Q5. sync_health — file lines 465-472
+-- Powers: sync_health.{last_run_status,last_run_at,duration_ms,agents_fetched}
+-- =============================================================================
+SELECT status::TEXT AS last_run_status,
+       TO_CHAR(started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS+00') AS last_run_at,
+       duration_ms,
+       total_agents_fetched AS agents_fetched
+FROM sentinelone_sync_runs
+ORDER BY started_at DESC LIMIT 1;
+
+-- =============================================================================
+-- Q6. version_distribution — file lines 487-494
+-- Powers: version_distribution[]
+-- =============================================================================
+SELECT agent_version AS version, COUNT(*)::INT AS count
+FROM public.s1_coverage_snapshot
+WHERE deleted_at IS NULL AND operational_state = 'na'
+  AND machine_type IN ('desktop','laptop','server')
+  AND agent_version IS NOT NULL
+GROUP BY agent_version ORDER BY count DESC LIMIT 10;
+
+-- =============================================================================
+-- Q7. compliance_history (6-month trend chart) — file lines 497-511
+-- Powers: compliance_history[] (the "Coverage & Compliance Trend" chart)
+-- NOTE: reads from sentinelone_compliance_summary (populated by sync handler).
+-- This is the table where the trend values diverge from card values today.
+-- =============================================================================
+SELECT DISTINCT ON (DATE_TRUNC('month', cs.generated_at))
+    TO_CHAR(DATE_TRUNC('month', cs.generated_at), 'YYYY-MM') AS month,
+    cs.coverage_pct::FLOAT, cs.version_compliance_pct::FLOAT,
+    cs.count_compliant::INT, cs.count_version_outdated::INT,
+    cs.count_not_installed::INT,
+    cs.count_inactive::INT AS count_inactive,
+    cs.per_os_breakdown
+FROM sentinelone_compliance_summary cs
+JOIN sentinelone_sync_runs sr ON sr.id = cs.sync_run_id
+WHERE sr.status IN ('success', 'partial_success')
+  AND cs.generated_at >= NOW() - INTERVAL '6 months'
+ORDER BY DATE_TRUNC('month', cs.generated_at) DESC, cs.generated_at DESC
+LIMIT 6;
+
+-- =============================================================================
+-- Q8. site_counts — file lines 514-520
+-- Powers: site_counts[] (the per-region/per-site footprint breakdown)
+-- =============================================================================
+SELECT site_name, COUNT(*)::INT AS count
+FROM public.s1_coverage_snapshot
+WHERE deleted_at IS NULL AND operational_state = 'na'
+  AND machine_type IN ('desktop','laptop','server')
+GROUP BY site_name ORDER BY count DESC;
+
+-- =============================================================================
+-- Q9. per_sub_scope_history — file lines 523-545
+-- Powers: per_sub_scope_history[] (per-OS trend chart)
+-- =============================================================================
+SELECT
+    TO_CHAR(DATE_TRUNC('month', c.evaluated_at), 'YYYY-MM') AS month,
+    CASE
+        WHEN c.cmdb_asset_class = 'Server' AND c.cmdb_os_type = 'windows' THEN 'windows_server'
+        WHEN c.cmdb_asset_class = 'Server' AND c.cmdb_os_type = 'linux'   THEN 'linux_server'
+        WHEN c.cmdb_os_type = 'windows' THEN 'windows_workstation'
+        WHEN c.cmdb_os_type = 'macos'   THEN 'macos_workstation'
+        WHEN c.cmdb_os_type = 'linux'   THEN 'linux_server'
+    END AS sub_scope,
+    COUNT(*) FILTER (WHERE c.compliance_status = 'compliant')::INT      AS compliant,
+    COUNT(*) FILTER (WHERE c.compliance_status = 'version_outdated')::INT AS outdated,
+    COUNT(*) FILTER (WHERE c.compliance_status = 'not_installed')::INT  AS not_installed,
+    COUNT(*) FILTER (WHERE c.compliance_status = 'inactive')::INT       AS inactive,
+    COUNT(*)::INT AS total
+FROM sentinelone_cmdb_compliance c
+JOIN sentinelone_sync_runs r ON r.id = c.sync_run_id
+WHERE r.status IN ('success', 'partial_success')
+  AND r.run_mode IN ('live', 'one_time')
+  AND c.evaluated_at >= NOW() - INTERVAL '6 months'
+  AND c.cmdb_os_type IN ('windows', 'macos', 'linux')
+GROUP BY 1, 2 ORDER BY 1 DESC, 2;
+
+-- =============================================================================
+-- Q10. _buildComplianceDetailSql (MASTER COMPLIANCE QUERY) — file lines 241-383
+-- Powers: ~7,000 detail rows (one per device). TS then aggregates with dedup
+-- (key = sub_scope + host_lower, best-status-wins) to produce:
+--   - compliance_summary.{coverage_pct, count_compliant, count_version_outdated,
+--                          count_not_installed, count_inactive, count_decommissioned,
+--                          total_cmdb_workstations}
+--   - footprint.{CMDB Workstations, Active S1 Agents, Not Installed}
+--   - cmdb_classification.{count_cmdb_mismatch, count_decommissioned}
+--   - per_sub_scope_compliance[]
+--   - non_compliant_workstations[] (NCR table)
+--   - no_cmdb_match_agents[]
+--
+-- ${latestUnion} is replaced at runtime with the live S1 API GA versions per OS:
+--   UNION SELECT 'Windows Workstations'::text, '25.2.6.442'::text
+--   UNION SELECT 'Windows Servers'::text,      '25.2.6.442'::text
+--   UNION SELECT 'macOS Workstations'::text,   '25.4.2.8594'::text
+--   UNION SELECT 'Linux Servers'::text,        '25.4.2.21'::text
+-- =============================================================================
+WITH
+s1_dedup AS (
+  SELECT DISTINCT ON (s1_agent_id)
+         group_label, host_lower, s1_agent_id, computer_name,
+         operational_state, agent_version, last_active_date, ipv4_addresses
+    FROM (
+      SELECT
+        CASE
+          WHEN machine_type IN ('desktop','laptop') AND LOWER(os_type)='windows' THEN 'Windows Workstations'
+          WHEN machine_type IN ('desktop','laptop') AND LOWER(os_type)='macos'   THEN 'macOS Workstations'
+          WHEN machine_type = 'server'              AND LOWER(os_type)='windows' THEN 'Windows Servers'
+          WHEN machine_type = 'server'              AND LOWER(os_type)='linux'   THEN 'Linux Servers'
+        END                      AS group_label,
+        LOWER(computer_name)     AS host_lower,
+        s1_agent_id, computer_name, operational_state, agent_version, last_active_date, ipv4_addresses
+      FROM public.s1_coverage_snapshot
+      WHERE deleted_at IS NULL AND computer_name IS NOT NULL
+    ) t
+   WHERE group_label IS NOT NULL
+   ORDER BY s1_agent_id, last_active_date DESC NULLS LAST
+),
+version_ranks AS (
+  SELECT group_label, agent_version,
+         DENSE_RANK() OVER (
+           PARTITION BY group_label
+           ORDER BY string_to_array(agent_version, '.')::int[] DESC
+         ) - 1 AS ver_rank
+    FROM (
+      SELECT DISTINCT group_label, agent_version FROM s1_dedup WHERE agent_version IS NOT NULL
+      UNION SELECT 'Windows Workstations'::text, '25.2.6.442'::text
+      UNION SELECT 'Windows Servers'::text,      '25.2.6.442'::text
+      UNION SELECT 'macOS Workstations'::text,   '25.4.2.8594'::text
+      UNION SELECT 'Linux Servers'::text,        '25.4.2.21'::text
+    ) v
+),
+cmdb_set AS (
+  SELECT DISTINCT 'Windows Workstations'::TEXT AS group_label,
+         LOWER(computer_name) AS host_lower
+    FROM public.cmdb_workstations_new
+   WHERE deleted_at IS NULL AND os_type ILIKE '%windows%' AND computer_name IS NOT NULL
+     AND (short_description IS NULL OR LOWER(short_description) NOT LIKE '%appliance%')
+     AND (hosted_at        IS NULL OR LOWER(hosted_at)        NOT LIKE '%syntax%')
+  UNION
+  SELECT DISTINCT 'macOS Workstations', LOWER(computer_name)
+    FROM public.cmdb_workstations_new
+   WHERE deleted_at IS NULL AND os_type ILIKE '%mac%' AND computer_name IS NOT NULL
+     AND (short_description IS NULL OR LOWER(short_description) NOT LIKE '%appliance%')
+     AND (hosted_at        IS NULL OR LOWER(hosted_at)        NOT LIKE '%syntax%')
+  UNION
+  SELECT DISTINCT 'Windows Servers', LOWER(name)
+    FROM public.cmdb_servers
+   WHERE deleted_at IS NULL AND type = 'Windows Server'
+     AND install_status IN ('Installed','Stopped') AND name IS NOT NULL
+     AND (short_description IS NULL OR LOWER(short_description) NOT LIKE '%appliance%')
+     AND (hosted_at        IS NULL OR LOWER(hosted_at)        NOT LIKE '%syntax%')
+  UNION
+  SELECT DISTINCT 'Linux Servers', LOWER(name)
+    FROM public.cmdb_servers
+   WHERE deleted_at IS NULL AND type = 'Linux Server'
+     AND install_status IN ('Installed','Stopped') AND name IS NOT NULL
+     AND (short_description IS NULL OR LOWER(short_description) NOT LIKE '%appliance%')
+     AND (hosted_at        IS NULL OR LOWER(hosted_at)        NOT LIKE '%syntax%')
+),
+s1_linux_ips AS (
+  SELECT DISTINCT host_lower, TRIM(ip) AS ip
+    FROM s1_dedup s,
+         LATERAL unnest(string_to_array(s.ipv4_addresses, ',')) AS ip
+   WHERE s.group_label = 'Linux Servers'
+     AND s.ipv4_addresses IS NOT NULL AND s.ipv4_addresses != ''
+),
+cmdb_linux AS (
+  SELECT DISTINCT LOWER(name) AS host_lower, TRIM(ip_address) AS ip
+    FROM public.cmdb_servers
+   WHERE deleted_at IS NULL
+     AND type = 'Linux Server'
+     AND install_status IN ('Installed', 'Stopped')
+     AND name IS NOT NULL
+     AND ip_address IS NOT NULL AND TRIM(ip_address) != ''
+     AND (short_description IS NULL OR LOWER(short_description) NOT LIKE '%appliance%')
+     AND (hosted_at        IS NULL OR LOWER(hosted_at)        NOT LIKE '%syntax%')
+),
+linux_ip_covered AS (
+  SELECT DISTINCT cl.host_lower AS cmdb_host_lower
+    FROM cmdb_linux cl
+    JOIN s1_linux_ips sip ON cl.ip = sip.ip
+),
+linux_s1_cmdb_matched AS (
+  SELECT DISTINCT s.host_lower
+    FROM s1_linux_ips s
+    JOIN cmdb_linux cl ON cl.ip = s.ip
+),
+combined AS (
+  SELECT
+    COALESCE(s.group_label, c.group_label)    AS group_label,
+    COALESCE(s.computer_name, c.host_lower)   AS computer_name,
+    COALESCE(s.host_lower, c.host_lower)      AS host_lower,
+    s.operational_state, s.agent_version, vr.ver_rank,
+    s.last_active_date, s.ipv4_addresses,
+    (s.host_lower IS NOT NULL)                AS in_s1,
+    (c.host_lower IS NOT NULL)                AS in_cmdb,
+    (li.cmdb_host_lower IS NOT NULL)          AS ip_covered,
+    (li2.host_lower IS NOT NULL)              AS s1_ip_matched
+  FROM s1_dedup s
+  FULL OUTER JOIN cmdb_set c
+       ON s.group_label = c.group_label AND s.host_lower = c.host_lower
+  LEFT JOIN version_ranks vr
+       ON vr.group_label = s.group_label AND vr.agent_version = s.agent_version
+  LEFT JOIN linux_ip_covered li
+       ON COALESCE(s.group_label, c.group_label) = 'Linux Servers'
+      AND li.cmdb_host_lower = COALESCE(s.host_lower, c.host_lower)
+  LEFT JOIN linux_s1_cmdb_matched li2
+       ON s.group_label = 'Linux Servers'
+      AND li2.host_lower = s.host_lower
+)
+SELECT
+  group_label,
+  computer_name,
+  host_lower,
+  operational_state,
+  agent_version,
+  ver_rank,
+  last_active_date::TEXT AS last_active_date,
+  ipv4_addresses         AS ip_address,
+  CASE
+    WHEN NOT in_s1 AND in_cmdb AND ip_covered                                   THEN 'installed_via_ip'
+    WHEN NOT in_s1 AND in_cmdb                                                  THEN 'not_installed'
+    WHEN in_s1 AND in_cmdb  AND LOWER(operational_state)='na' AND ver_rank<=1   THEN 'compliant'
+    WHEN in_s1 AND in_cmdb  AND LOWER(operational_state)='na'                   THEN 'version_outdated'
+    WHEN in_s1 AND in_cmdb  AND LOWER(operational_state)<>'na'                  THEN 'inactive'
+    WHEN in_s1 AND NOT in_cmdb AND s1_ip_matched                                THEN 's1_ip_matched'
+    WHEN in_s1 AND NOT in_cmdb AND LOWER(operational_state)='na'                THEN 'no_cmdb_match'
+    WHEN in_s1 AND NOT in_cmdb AND LOWER(operational_state)<>'na'               THEN 'decommissioned'
+  END AS compliance_status
+FROM combined
+ORDER BY compliance_status, last_active_date DESC NULLS LAST;
+
+
+-- =============================================================================
+-- FINAL REPRODUCER — exact card numbers in one query
+-- =============================================================================
+-- Runs Q10 (master compliance), then applies the TS aggregation:
+--   * Best-status-wins dedup per (sub_scope, host_lower) — mimics the TS Set
+--   * Counters per bucket
+--   * Coverage % = (totalCmdb - not_installed) / totalCmdb * 100
+--
+-- Expected output for QA1 post-sync (2026-05-20):
+--   coverage_pct=94.3  total_cmdb=6718  active_s1=5903  compliant=5719
+--   outdated=162  not_installed=386  inactive=22  decommissioned=9
+--   no_cmdb_match=501
+-- =============================================================================
+WITH
+s1_dedup AS (
+  SELECT DISTINCT ON (s1_agent_id)
+         group_label, host_lower, s1_agent_id, computer_name,
+         operational_state, agent_version, last_active_date, ipv4_addresses
+    FROM (
+      SELECT
+        CASE
+          WHEN machine_type IN ('desktop','laptop') AND LOWER(os_type)='windows' THEN 'Windows Workstations'
+          WHEN machine_type IN ('desktop','laptop') AND LOWER(os_type)='macos'   THEN 'macOS Workstations'
+          WHEN machine_type = 'server'              AND LOWER(os_type)='windows' THEN 'Windows Servers'
+          WHEN machine_type = 'server'              AND LOWER(os_type)='linux'   THEN 'Linux Servers'
+        END                      AS group_label,
+        LOWER(computer_name)     AS host_lower,
+        s1_agent_id, computer_name, operational_state, agent_version, last_active_date, ipv4_addresses
+      FROM public.s1_coverage_snapshot
+      WHERE deleted_at IS NULL AND computer_name IS NOT NULL
+    ) t
+   WHERE group_label IS NOT NULL
+   ORDER BY s1_agent_id, last_active_date DESC NULLS LAST
+),
+version_ranks AS (
+  SELECT group_label, agent_version,
+         DENSE_RANK() OVER (PARTITION BY group_label
+                            ORDER BY string_to_array(agent_version,'.')::int[] DESC) - 1 AS ver_rank
+    FROM (
+      SELECT DISTINCT group_label, agent_version FROM s1_dedup WHERE agent_version IS NOT NULL
+      UNION SELECT 'Windows Workstations'::text, '25.2.6.442'::text
+      UNION SELECT 'Windows Servers'::text,      '25.2.6.442'::text
+      UNION SELECT 'macOS Workstations'::text,   '25.4.2.8594'::text
+      UNION SELECT 'Linux Servers'::text,        '25.4.2.21'::text
+    ) v
+),
+cmdb_set AS (
+  SELECT DISTINCT 'Windows Workstations'::TEXT AS group_label, LOWER(computer_name) AS host_lower
+    FROM public.cmdb_workstations_new
+   WHERE deleted_at IS NULL AND os_type ILIKE '%windows%' AND computer_name IS NOT NULL
+     AND (short_description IS NULL OR LOWER(short_description) NOT LIKE '%appliance%')
+     AND (hosted_at IS NULL OR LOWER(hosted_at) NOT LIKE '%syntax%')
+  UNION SELECT DISTINCT 'macOS Workstations', LOWER(computer_name) FROM public.cmdb_workstations_new
+   WHERE deleted_at IS NULL AND os_type ILIKE '%mac%' AND computer_name IS NOT NULL
+     AND (short_description IS NULL OR LOWER(short_description) NOT LIKE '%appliance%')
+     AND (hosted_at IS NULL OR LOWER(hosted_at) NOT LIKE '%syntax%')
+  UNION SELECT DISTINCT 'Windows Servers', LOWER(name) FROM public.cmdb_servers
+   WHERE deleted_at IS NULL AND type='Windows Server' AND install_status IN ('Installed','Stopped') AND name IS NOT NULL
+     AND (short_description IS NULL OR LOWER(short_description) NOT LIKE '%appliance%')
+     AND (hosted_at IS NULL OR LOWER(hosted_at) NOT LIKE '%syntax%')
+  UNION SELECT DISTINCT 'Linux Servers', LOWER(name) FROM public.cmdb_servers
+   WHERE deleted_at IS NULL AND type='Linux Server' AND install_status IN ('Installed','Stopped') AND name IS NOT NULL
+     AND (short_description IS NULL OR LOWER(short_description) NOT LIKE '%appliance%')
+     AND (hosted_at IS NULL OR LOWER(hosted_at) NOT LIKE '%syntax%')
+),
+s1_linux_ips AS (
+  SELECT DISTINCT host_lower, TRIM(ip) AS ip
+    FROM s1_dedup s, LATERAL unnest(string_to_array(s.ipv4_addresses, ',')) AS ip
+   WHERE s.group_label = 'Linux Servers'
+     AND s.ipv4_addresses IS NOT NULL AND s.ipv4_addresses != ''
+),
+cmdb_linux AS (
+  SELECT DISTINCT LOWER(name) AS host_lower, TRIM(ip_address) AS ip FROM public.cmdb_servers
+   WHERE deleted_at IS NULL AND type='Linux Server' AND install_status IN ('Installed','Stopped')
+     AND name IS NOT NULL AND ip_address IS NOT NULL AND TRIM(ip_address) != ''
+     AND (short_description IS NULL OR LOWER(short_description) NOT LIKE '%appliance%')
+     AND (hosted_at IS NULL OR LOWER(hosted_at) NOT LIKE '%syntax%')
+),
+linux_ip_covered AS (
+  SELECT DISTINCT cl.host_lower AS cmdb_host_lower FROM cmdb_linux cl JOIN s1_linux_ips sip ON cl.ip = sip.ip
+),
+linux_s1_cmdb_matched AS (
+  SELECT DISTINCT s.host_lower FROM s1_linux_ips s JOIN cmdb_linux cl ON cl.ip = s.ip
+),
+combined AS (
+  SELECT
+    COALESCE(s.group_label, c.group_label) AS group_label,
+    COALESCE(s.host_lower, c.host_lower)   AS host_lower,
+    s.operational_state, s.agent_version, vr.ver_rank,
+    (s.host_lower IS NOT NULL)             AS in_s1,
+    (c.host_lower IS NOT NULL)             AS in_cmdb,
+    (li.cmdb_host_lower IS NOT NULL)       AS ip_covered,
+    (li2.host_lower IS NOT NULL)           AS s1_ip_matched
+  FROM s1_dedup s
+  FULL OUTER JOIN cmdb_set c ON s.group_label=c.group_label AND s.host_lower=c.host_lower
+  LEFT JOIN version_ranks vr ON vr.group_label=s.group_label AND vr.agent_version=s.agent_version
+  LEFT JOIN linux_ip_covered li ON COALESCE(s.group_label,c.group_label)='Linux Servers'
+                                AND li.cmdb_host_lower = COALESCE(s.host_lower,c.host_lower)
+  LEFT JOIN linux_s1_cmdb_matched li2 ON s.group_label='Linux Servers' AND li2.host_lower=s.host_lower
+),
+detail AS (
+  SELECT
+    group_label, host_lower, operational_state, ver_rank, in_s1, in_cmdb, ip_covered, s1_ip_matched,
+    CASE
+      WHEN NOT in_s1 AND in_cmdb AND ip_covered                                  THEN 'installed_via_ip'
+      WHEN NOT in_s1 AND in_cmdb                                                 THEN 'not_installed'
+      WHEN in_s1 AND in_cmdb  AND LOWER(operational_state)='na' AND ver_rank<=1  THEN 'compliant'
+      WHEN in_s1 AND in_cmdb  AND LOWER(operational_state)='na'                  THEN 'version_outdated'
+      WHEN in_s1 AND in_cmdb  AND LOWER(operational_state)<>'na'                 THEN 'inactive'
+      WHEN in_s1 AND NOT in_cmdb AND s1_ip_matched                               THEN 's1_ip_matched'
+      WHEN in_s1 AND NOT in_cmdb AND LOWER(operational_state)='na'               THEN 'no_cmdb_match'
+      WHEN in_s1 AND NOT in_cmdb AND LOWER(operational_state)<>'na'              THEN 'decommissioned'
+    END AS compliance_status
+  FROM combined
+),
+-- Group → sub_scope (mirrors GROUP_TO_SUBSCOPE in SentinelOneMetricsClient.ts:223-228)
+detail_with_scope AS (
+  SELECT *,
+    CASE group_label
+      WHEN 'Windows Workstations' THEN 'windows_workstation'
+      WHEN 'macOS Workstations'   THEN 'macos_workstation'
+      WHEN 'Windows Servers'      THEN 'windows_server'
+      WHEN 'Linux Servers'        THEN 'linux_server'
+    END AS sub_scope
+  FROM detail
+),
+-- TS dedup: seenCmdbHosts Set keyed on `${sub_scope}:${host_lower}`, first-hit-wins.
+-- Master query line 382 orders by compliance_status alphabetically — so 'compliant'
+-- naturally wins before 'inactive'/'not_installed'/'version_outdated'.
+-- Apply DISTINCT ON ordered by compliance_status to mimic that.
+cmdb_side_deduped AS (
+  SELECT DISTINCT ON (sub_scope, host_lower)
+         sub_scope, host_lower, compliance_status
+  FROM detail_with_scope
+  WHERE compliance_status NOT IN ('no_cmdb_match','decommissioned','s1_ip_matched')
+  ORDER BY sub_scope, host_lower, compliance_status
+),
+s1_side AS (
+  -- no_cmdb_match and decommissioned rows go straight into noCmdbMatchRows (no dedup).
+  SELECT compliance_status FROM detail_with_scope
+  WHERE compliance_status IN ('no_cmdb_match','decommissioned')
+),
+bucket_totals AS (
+  SELECT
+    COUNT(*) FILTER (WHERE compliance_status='compliant')         ::INT AS compliant,
+    COUNT(*) FILTER (WHERE compliance_status='version_outdated')  ::INT AS outdated,
+    COUNT(*) FILTER (WHERE compliance_status='not_installed')     ::INT AS not_installed,
+    COUNT(*) FILTER (WHERE compliance_status='inactive')          ::INT AS inactive,
+    COUNT(*) FILTER (WHERE compliance_status='installed_via_ip')  ::INT AS installed_via_ip,
+    COUNT(*)                                                      ::INT AS total_cmdb
+  FROM cmdb_side_deduped
+),
+s1_only_totals AS (
+  SELECT
+    COUNT(*) FILTER (WHERE compliance_status='no_cmdb_match')  ::INT AS no_cmdb_match,
+    COUNT(*) FILTER (WHERE compliance_status='decommissioned') ::INT AS decommissioned
+  FROM s1_side
+)
+SELECT
+  ROUND(((bt.total_cmdb - bt.not_installed)::NUMERIC / NULLIF(bt.total_cmdb,0)) * 1000) / 10 AS coverage_pct,
+  bt.total_cmdb                                              AS cmdb_workstations,
+  bt.compliant + bt.outdated + bt.inactive                   AS active_s1_agents,
+  bt.compliant                                               AS compliant,
+  bt.outdated                                                AS ver_outdated,
+  bt.not_installed                                           AS not_installed,
+  bt.inactive                                                AS inactive,
+  bt.installed_via_ip                                        AS installed_via_ip,
+  s1.no_cmdb_match                                           AS no_cmdb_match,
+  s1.decommissioned                                          AS decommissioned,
+  -- Sum-check: bucket counts add up to total_cmdb
+  (bt.compliant + bt.outdated + bt.not_installed + bt.inactive + bt.installed_via_ip) AS sum_check_totalcmdb
+FROM bucket_totals bt, s1_only_totals s1;

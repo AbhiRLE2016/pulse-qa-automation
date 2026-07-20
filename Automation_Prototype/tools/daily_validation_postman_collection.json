@@ -1,0 +1,323 @@
+{
+  "info": {
+    "name": "Daily DB Validation \u2014 APIs",
+    "description": "Postman collection for the daily DB validation against Site24x7 / OpsGenie / StatusPage APIs. After importing, run requests in order within each folder.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "site24x7_client_id",
+      "value": "{{REPLACE_ME_FROM_ENV}}"
+    },
+    {
+      "key": "site24x7_client_secret",
+      "value": "{{REPLACE_ME_FROM_ENV}}"
+    },
+    {
+      "key": "site24x7_refresh_token",
+      "value": "{{REPLACE_ME_FROM_ENV}}"
+    },
+    {
+      "key": "site24x7_token",
+      "value": ""
+    },
+    {
+      "key": "opsgenie_key",
+      "value": "{{REPLACE_ME_FROM_ENV}}"
+    },
+    {
+      "key": "opsgenie_tag",
+      "value": "ASO"
+    },
+    {
+      "key": "opsgenie_start_ms",
+      "value": "1779148800000"
+    },
+    {
+      "key": "opsgenie_end_ms",
+      "value": "1779235199000"
+    },
+    {
+      "key": "statuspage_key",
+      "value": "{{REPLACE_ME_FROM_ENV}}"
+    },
+    {
+      "key": "statuspage_page_id",
+      "value": "ylsc03tlm5dq"
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Site24x7",
+      "description": "Run 1.1 first to refresh the access token, then 1.2 to list monitors.",
+      "item": [
+        {
+          "name": "1.1  Refresh access token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "var json = pm.response.json();",
+                  "if (json.access_token) {",
+                  "  pm.collectionVariables.set('site24x7_token', json.access_token);",
+                  "  console.log('Saved site24x7_token (len=' + json.access_token.length + ')');",
+                  "} else {",
+                  "  console.error('No access_token in response:', json);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "client_id",
+                  "value": "{{site24x7_client_id}}"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{site24x7_client_secret}}"
+                },
+                {
+                  "key": "refresh_token",
+                  "value": "{{site24x7_refresh_token}}"
+                },
+                {
+                  "key": "grant_type",
+                  "value": "refresh_token"
+                }
+              ]
+            },
+            "url": {
+              "raw": "https://accounts.zoho.com/oauth/v2/token",
+              "protocol": "https",
+              "host": [
+                "accounts",
+                "zoho",
+                "com"
+              ],
+              "path": [
+                "oauth",
+                "v2",
+                "token"
+              ]
+            }
+          }
+        },
+        {
+          "name": "1.2  List monitors",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Zoho-oauthtoken {{site24x7_token}}"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json; version=2.0"
+              }
+            ],
+            "url": {
+              "raw": "https://www.site24x7.com/api/monitors",
+              "protocol": "https",
+              "host": [
+                "www",
+                "site24x7",
+                "com"
+              ],
+              "path": [
+                "api",
+                "monitors"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. OpsGenie",
+      "description": "2.1 is total alert count (huge). 2.2 is the per-tag per-day count that should EXACTLY match the DB.",
+      "item": [
+        {
+          "name": "2.1  Total alert count (all time)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "GenieKey {{opsgenie_key}}"
+              }
+            ],
+            "url": {
+              "raw": "https://api.opsgenie.com/v2/alerts/count",
+              "protocol": "https",
+              "host": [
+                "api",
+                "opsgenie",
+                "com"
+              ],
+              "path": [
+                "v2",
+                "alerts",
+                "count"
+              ]
+            }
+          }
+        },
+        {
+          "name": "2.2  Alert count by tag + day (compare to DB)",
+          "description": "Change the {{opsgenie_tag}}, {{opsgenie_start_ms}}, {{opsgenie_end_ms}} variables to test other dates / tags. Default is tag=ASO, date=2026-05-19. Compare to: SELECT total_alerts FROM opsgenie_metrics WHERE recorded_date='2026-05-19' AND tag='ASO';",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "GenieKey {{opsgenie_key}}"
+              }
+            ],
+            "url": {
+              "raw": "https://api.opsgenie.com/v2/alerts/count?query=tag:{{opsgenie_tag}} createdAt>={{opsgenie_start_ms}} createdAt<={{opsgenie_end_ms}}",
+              "protocol": "https",
+              "host": [
+                "api",
+                "opsgenie",
+                "com"
+              ],
+              "path": [
+                "v2",
+                "alerts",
+                "count"
+              ],
+              "query": [
+                {
+                  "key": "query",
+                  "value": "tag:{{opsgenie_tag}} createdAt>={{opsgenie_start_ms}} createdAt<={{opsgenie_end_ms}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "2.3  List alerts by tag + day (see actual alerts)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "GenieKey {{opsgenie_key}}"
+              }
+            ],
+            "url": {
+              "raw": "https://api.opsgenie.com/v2/alerts?query=tag:{{opsgenie_tag}} createdAt>={{opsgenie_start_ms}} createdAt<={{opsgenie_end_ms}}&limit=100&order=asc&sort=createdAt",
+              "protocol": "https",
+              "host": [
+                "api",
+                "opsgenie",
+                "com"
+              ],
+              "path": [
+                "v2",
+                "alerts"
+              ],
+              "query": [
+                {
+                  "key": "query",
+                  "value": "tag:{{opsgenie_tag}} createdAt>={{opsgenie_start_ms}} createdAt<={{opsgenie_end_ms}}"
+                },
+                {
+                  "key": "limit",
+                  "value": "100"
+                },
+                {
+                  "key": "order",
+                  "value": "asc"
+                },
+                {
+                  "key": "sort",
+                  "value": "createdAt"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. StatusPage",
+      "description": "List all incidents and components for our page (ylsc03tlm5dq).",
+      "item": [
+        {
+          "name": "3.1  List all incidents",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "OAuth {{statuspage_key}}"
+              }
+            ],
+            "url": {
+              "raw": "https://api.statuspage.io/v1/pages/{{statuspage_page_id}}/incidents?page=1&per_page=100",
+              "protocol": "https",
+              "host": [
+                "api",
+                "statuspage",
+                "io"
+              ],
+              "path": [
+                "v1",
+                "pages",
+                "{{statuspage_page_id}}",
+                "incidents"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "per_page",
+                  "value": "100"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "3.2  List all components (assets)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "OAuth {{statuspage_key}}"
+              }
+            ],
+            "url": {
+              "raw": "https://api.statuspage.io/v1/pages/{{statuspage_page_id}}/components",
+              "protocol": "https",
+              "host": [
+                "api",
+                "statuspage",
+                "io"
+              ],
+              "path": [
+                "v1",
+                "pages",
+                "{{statuspage_page_id}}",
+                "components"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

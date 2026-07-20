@@ -1,0 +1,6 @@
+Refer the client error.png in this folder 
+Important:
+Whenever You face the client error, be it for any query the page needs to be refreshed and if it asks for the login it has to login and then continue the process where it has stopped from and if it does not ask for the login after refresh continue with the querying part.
+Look at the client_error_2.png sometimes right side will come up but left side sill shows the same error so it comes as error, then repeat the same refresh process. 
+
+Note: If the client error msg is occured more than 2 times for a same query , note it and move for the next query which is in the queue .

@@ -1,0 +1,10 @@
+# Ops 3-tool regression — Statuspage, Opsgenie, Site24x7 only
+# Each "for <app>" template auto-expands to all 36 apps in apps.txt
+# Resulting queries: 5 × 36 = 180 per env
+
+# ===== Statuspage / Opsgenie / Site24x7 =====
+Uptime percentage for classroom magazines
+Incidents for state program
+Mtta for fusion
+Mttr for wmi
+emergency change requests for kong

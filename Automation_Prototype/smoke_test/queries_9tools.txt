@@ -1,0 +1,116 @@
+# 9-tool regression set: Sonarqube, Snyk, Datadog, Jira, Sprint,
+# Vulnerability, Statuspage, Opsgenie, Site24x7
+# (Umbrella, SentinelOne, Silverfort intentionally excluded)
+
+# ===== Sonarqube =====
+Code quality for bookfairs us
+Code coverage for aso_tcb
+maintainability for fatpipe pos
+Code reliability for ecms
+Compare code quality for sfdc and cmdm
+Compare code quality for sfdc, cmdm and nwri
+
+# ===== Jira =====
+Functional quality posture for kafka
+Defects for stored value
+Production defects for reading clubs online us
+Open defects for amazon mq
+Compare defects for sfdc and nwri
+Compare functional quality posture for cmdm and core services
+
+# ===== Datadog =====
+Latency times for myscholastic
+Page load times for iam services
+Compare latency times for sfdc and core services
+
+# ===== Statuspage, Opsgenie, Site24x7 =====
+Uptime percentage for classroom magazines
+Incidents for state program
+Mtta for fusion
+Mttr for wmi
+emergency change requests for kong
+Incidents for core services
+
+# ===== Vulnerabilities =====
+Show vulnerability analysis for critical severity vulnerabilities on Windows Server with type OS hosted OnPrem
+Show vulnerability analysis for high severity vulnerabilities on Windows Server with type OS hosted OnPrem
+Show vulnerability analysis for critical severity vulnerabilities on Windows Server with type OS hosted AWS-Domestic
+Show vulnerability analysis for high severity vulnerabilities on Windows Server with type OS hosted AWS-Domestic
+Show vulnerability analysis for critical severity vulnerabilities on Linux Server with type OS hosted OnPrem
+Show vulnerability analysis for high severity vulnerabilities on Linux Server with type OS hosted OnPrem
+Show vulnerability analysis for critical severity vulnerabilities on Linux Server with type OS hosted AWS-Domestic
+Show vulnerability analysis for high severity vulnerabilities on Linux Server with type OS hosted AWS-Domestic
+Show vulnerability analysis for critical severity vulnerabilities on Linux Server with type OS hosted AWS-International
+Show vulnerability analysis for high severity vulnerabilities on Linux Server with type OS hosted AWS-International
+
+# ===== Sprint Data =====
+Sprint data for teachables
+Compare sprint data for cmdm and sfdc
+Compare sprint data for cmdm, nwri and core services
+show me the overall sprint dashboard
+
+# ===== Snyk =====
+vulnerability dependencies for pmdm
+compare vulnerability dependencies for cmdm and nwri
+
+# ===== Additional Global Dashboards (added 2026-05-04) =====
+show me the overall performance dashboard
+show me the overall code quality dashboard
+show me the overall vulnerability dashboard
+show me the overall defects dashboard
+show me the overall uptime dashboard
+
+# ===== Additional Compare / Differentiation Queries =====
+Compare uptime for sfdc and core services
+Compare maintainability for sfdc and cmdm
+Compare code reliability for sfdc and nwri
+Compare incidents for sfdc and core services
+Compare vulnerability dependencies for sfdc and core services
+
+# ===== Additional Vulnerability Queries =====
+Show vulnerability analysis for medium severity vulnerabilities on Windows Server with type OS hosted OnPrem
+Show vulnerability analysis for medium severity vulnerabilities on Linux Server with type OS hosted OnPrem
+
+# ===== Extended Vulnerability Matrix (added 2026-05-05) =====
+Show vulnerability analysis for critical severity vulnerabilities on Windows Server with type OS hosted AWS-International
+Show vulnerability analysis for high severity vulnerabilities on Windows Server with type OS hosted AWS-International
+Show vulnerability analysis for medium severity vulnerabilities on Windows Server with type OS hosted AWS-Domestic
+Show vulnerability analysis for medium severity vulnerabilities on Linux Server with type OS hosted AWS-Domestic
+Show vulnerability analysis for medium severity vulnerabilities on Windows Server with type OS hosted AWS-International
+Show vulnerability analysis for medium severity vulnerabilities on Linux Server with type OS hosted AWS-International
+Show vulnerability analysis for low severity vulnerabilities on Windows Server with type OS hosted OnPrem
+Show vulnerability analysis for low severity vulnerabilities on Linux Server with type OS hosted OnPrem
+Show vulnerability analysis for low severity vulnerabilities on Windows Server with type OS hosted AWS-Domestic
+Show vulnerability analysis for low severity vulnerabilities on Linux Server with type OS hosted AWS-Domestic
+
+# ===== Generic Vulnerability Summary Queries =====
+Show me all critical vulnerabilities
+Show me all high vulnerabilities
+Show me all medium vulnerabilities
+Show vulnerability summary
+Show vulnerability counts by severity
+
+# ===== Vuln matrix expansion (added 2026-05-05 v2) — Oracle / AIX / Aging slices =====
+Show vulnerability analysis for critical severity vulnerabilities on Windows Server with type OS hosted Oracle
+Show vulnerability analysis for high severity vulnerabilities on Windows Server with type OS hosted Oracle
+Show vulnerability analysis for critical severity vulnerabilities on Linux Server with type OS hosted Oracle
+Show vulnerability analysis for critical severity vulnerabilities on Windows Server with type OS hosted OnPrem-International
+Show vulnerability analysis for critical severity vulnerabilities on Linux Server with type OS hosted OnPrem-International
+Show vulnerability analysis for critical severity vulnerabilities on AIX Server with type OS hosted OnPrem
+Show vulnerability analysis for high severity vulnerabilities on AIX Server with type OS hosted OnPrem
+Show vulnerability analysis for critical severity vulnerabilities on Network with type OS hosted OnPrem
+Show vulnerability analysis for critical severity vulnerabilities on ESXi/VCenter with type OS hosted OnPrem
+Show vulnerability analysis for critical severity vulnerabilities on Hadoop with type OS hosted OnPrem
+Show vulnerability analysis for critical severity vulnerabilities on Appliance with type OS hosted OnPrem
+Show vulnerability analysis for critical severity vulnerabilities aged 90+ days on Windows Server hosted OnPrem
+Show vulnerability analysis for critical severity vulnerabilities aged 0-60 days on Windows Server hosted OnPrem
+Show vulnerability analysis for critical severity vulnerabilities aged 60-90 days on Windows Server hosted OnPrem
+Show vulnerability analysis for high severity vulnerabilities aged 90+ days on Linux Server hosted OnPrem
+
+# ===== UI-equivalent filter views (added 2026-05-05 v3) — 2 platforms × OS × 3 hostings × All Severities × All Aging =====
+Show vulnerabilities on Windows Server with type OS hosted OnPrem
+Show vulnerabilities on Windows Server with type OS hosted AWS-Domestic
+Show vulnerabilities on Windows Server with type OS hosted AWS-International
+Show vulnerabilities on Linux Server with type OS hosted OnPrem
+Show vulnerabilities on Linux Server with type OS hosted AWS-Domestic
+Show vulnerabilities on Linux Server with type OS hosted AWS-International

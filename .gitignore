@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+__pycache__/
+*.pyc
+node_modules/
+reports/
+runs/
+source_csvs/
+logs*/
+evidence/
+*.xlsx
+session_data*/

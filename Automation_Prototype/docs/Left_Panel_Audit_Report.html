@@ -1,0 +1,634 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>Left-panel section audit — Detailed inventory</title>
+<style>
+  :root {
+    --bg-0:#06070d;
+    --surface:rgba(255,255,255,0.04);
+    --surface-2:rgba(255,255,255,0.07);
+    --border:rgba(255,255,255,0.10);
+    --text:#f1f3f9; --muted:#a4abc0; --dim:#6b7388;
+    --accent:#a78bfa; --accent-2:#c4b5fd;
+    --qa2:#38bdf8;
+    --green:#4ade80;
+    --yellow:#fbbf24;
+    --orange:#f59e0b;
+    --red:#f87171;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg-0); color: var(--text);
+    font-family: -apple-system, "Segoe UI", system-ui, sans-serif;
+    line-height: 1.6; font-size: 14.5px;
+  }
+  body::before {
+    content:''; position: fixed; inset: 0; z-index: -1;
+    background:
+      radial-gradient(circle at 18% 8%, rgba(167,139,250,0.18), transparent 42%),
+      radial-gradient(circle at 82% 92%, rgba(56,189,248,0.10), transparent 48%);
+  }
+
+  /* TOP BAR */
+  .topbar {
+    padding: 14px 5vw;
+    display: flex; justify-content: space-between; align-items: center;
+    border-bottom: 1px solid var(--border);
+    font-size: 12px; color: var(--dim);
+    position: sticky; top: 0; background: rgba(6,7,13,0.88); backdrop-filter: blur(10px); z-index: 10;
+  }
+  .topbar .eyebrow { color: var(--accent); font-weight: 700; letter-spacing: 0.18em; text-transform: uppercase; font-size: 11px; }
+  .topbar .meta { display: flex; gap: 18px; font-size: 11.5px; }
+  .topbar .meta span { display: inline-flex; align-items: center; gap: 6px; }
+  .topbar .meta .dot { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); display: inline-block; }
+
+  .wrap { max-width: 1200px; margin: 0 auto; padding: 40px 5vw 70px; }
+
+  /* HERO */
+  .eyebrow-h { color: var(--accent); font-size: 11px; letter-spacing: 0.22em; font-weight: 700; text-transform: uppercase; margin-bottom: 14px; }
+  h1 {
+    font-size: clamp(30px, 3.6vw, 46px); font-weight: 800;
+    letter-spacing: -0.03em; line-height: 1.05; margin-bottom: 14px;
+  }
+  h1 .gr { background: linear-gradient(135deg, #fff 0%, #a78bfa 55%, #38bdf8 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .lede { font-size: 16px; color: var(--muted); max-width: 820px; margin-bottom: 30px; line-height: 1.55; }
+
+  /* HEADLINE BOX */
+  .headline {
+    background: linear-gradient(135deg, rgba(167,139,250,0.13), rgba(56,189,248,0.05));
+    border: 1px solid rgba(167,139,250,0.40);
+    border-radius: 18px; padding: 26px 30px; margin-bottom: 50px;
+  }
+  .headline .tag { display: inline-block; padding: 4px 12px; border-radius: 999px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; background: rgba(251,191,36,0.14); color: var(--yellow); border: 1px solid rgba(251,191,36,0.36); margin-bottom: 14px; }
+  .headline h2 { font-size: clamp(20px, 2.2vw, 28px); font-weight: 800; letter-spacing: -0.02em; line-height: 1.2; margin-bottom: 12px; }
+  .headline h2 .new { color: var(--green); }
+  .headline p { color: var(--muted); font-size: 14.5px; line-height: 1.55; max-width: 900px; }
+
+  /* SECTION */
+  section { margin-bottom: 64px; }
+  h2.sec {
+    font-size: 26px; font-weight: 800; letter-spacing: -0.022em;
+    margin-bottom: 8px; line-height: 1.18;
+    background: linear-gradient(135deg, #fff 0%, #a78bfa 70%, #38bdf8 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .sec-sub { color: var(--muted); font-size: 14px; max-width: 820px; margin-bottom: 28px; line-height: 1.55; }
+
+  /* OVERALL VERDICT TABLE */
+  .verdict-table {
+    width: 100%; background: var(--surface); border: 1px solid var(--border);
+    border-radius: 14px; overflow: hidden; border-collapse: collapse;
+  }
+  .verdict-table th, .verdict-table td { text-align: left; padding: 13px 18px; border-bottom: 1px solid var(--border); font-size: 13.5px; vertical-align: middle; }
+  .verdict-table th { background: rgba(255,255,255,0.04); color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: 0.10em; }
+  .verdict-table tbody tr:last-child td { border-bottom: none; }
+  .verdict-table .name { font-weight: 700; color: var(--text); font-size: 14px; }
+  .pill { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; white-space: nowrap; }
+  .pill.keep-ai   { background: rgba(74,222,128,0.12); color: var(--green); border: 1px solid rgba(74,222,128,0.30); }
+  .pill.keep-both { background: rgba(167,139,250,0.14); color: var(--accent-2); border: 1px solid rgba(167,139,250,0.35); }
+  .pill.keep-kfra { background: rgba(251,191,36,0.13); color: var(--yellow); border: 1px solid rgba(251,191,36,0.34); }
+
+  /* BUCKET CARD */
+  .bucket {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 18px; padding: 32px 36px; margin-bottom: 26px;
+  }
+  .bucket .head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; gap: 16px; flex-wrap: wrap; }
+  .bucket .name { font-size: 24px; font-weight: 800; letter-spacing: -0.022em; }
+  .bucket .head .meta { font-size: 12px; color: var(--dim); }
+  .bucket .verdict { font-size: 13.5px; color: var(--muted); margin-bottom: 22px; }
+  .bucket .verdict strong { color: var(--text); font-weight: 700; }
+
+  /* SIDE-BY-SIDE INVENTORIES */
+  .inv {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 16px;
+    margin-bottom: 18px;
+  }
+  .inv .col {
+    background: rgba(255,255,255,0.025); border: 1px solid var(--border);
+    border-radius: 12px; padding: 18px 20px;
+  }
+  .inv .col.kfra { border-left: 3px solid var(--accent); }
+  .inv .col.ai   { border-left: 3px solid var(--qa2); }
+  .inv .col h4 {
+    font-size: 12px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase;
+    margin-bottom: 10px;
+  }
+  .inv .col.kfra h4 { color: var(--accent-2); }
+  .inv .col.ai   h4 { color: var(--qa2); }
+  .inv ul { list-style: none; padding: 0; margin: 0; }
+  .inv li { font-size: 13px; color: var(--muted); padding: 6px 0; border-top: 1px dashed rgba(255,255,255,0.06); line-height: 1.5; }
+  .inv li:first-child { border-top: none; padding-top: 0; }
+  .inv li strong { color: var(--text); font-weight: 600; }
+  .inv li code {
+    background: rgba(167,139,250,0.10); color: var(--accent-2);
+    padding: 1px 6px; border-radius: 4px; font-size: 12px;
+    font-family: ui-monospace, "SF Mono", Consolas, monospace;
+  }
+
+  /* GAP CALLOUTS */
+  .gaps {
+    display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px;
+    margin-bottom: 18px;
+  }
+  .gap-box {
+    background: var(--surface-2); border: 1px solid var(--border);
+    border-radius: 10px; padding: 14px 16px;
+  }
+  .gap-box.only-kfra { border-top: 3px solid var(--accent); }
+  .gap-box.only-ai   { border-top: 3px solid var(--qa2); }
+  .gap-box.dup       { border-top: 3px solid var(--yellow); }
+  .gap-box .lab { font-size: 10.5px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 8px; }
+  .gap-box.only-kfra .lab { color: var(--accent-2); }
+  .gap-box.only-ai   .lab { color: var(--qa2); }
+  .gap-box.dup       .lab { color: var(--yellow); }
+  .gap-box p { font-size: 12.5px; color: var(--muted); margin: 0; line-height: 1.55; }
+  .gap-box p strong { color: var(--text); font-weight: 600; }
+  .gap-box p code {
+    background: rgba(167,139,250,0.10); color: var(--accent-2);
+    padding: 1px 5px; border-radius: 4px; font-size: 11.5px;
+    font-family: ui-monospace, "SF Mono", Consolas, monospace;
+  }
+
+  /* BUCKET VERDICT FOOTER */
+  .b-verdict {
+    background: rgba(74,222,128,0.05);
+    border: 1px solid rgba(74,222,128,0.20);
+    border-radius: 10px; padding: 14px 18px;
+    font-size: 13.5px; color: var(--muted); line-height: 1.6;
+  }
+  .b-verdict.both {
+    background: rgba(167,139,250,0.06);
+    border-color: rgba(167,139,250,0.28);
+  }
+  .b-verdict strong { color: var(--text); font-weight: 600; }
+  .b-verdict .lab { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 10px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; margin-right: 10px; }
+  .b-verdict .lab.ai { background: rgba(74,222,128,0.13); color: var(--green); border: 1px solid rgba(74,222,128,0.30); }
+  .b-verdict .lab.both { background: rgba(167,139,250,0.14); color: var(--accent-2); border: 1px solid rgba(167,139,250,0.35); }
+
+  /* RELIABILITY NOTE */
+  .rel-note {
+    margin-top: 10px;
+    font-size: 12px; color: var(--dim);
+    font-style: italic;
+  }
+
+  /* EXPLAINER (what are these two sections) */
+  .explainer {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 18px;
+    margin-bottom: 36px;
+  }
+  .explainer .ebox {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 14px; padding: 22px 24px;
+  }
+  .explainer .ebox.kfra { border-top: 3px solid var(--accent); }
+  .explainer .ebox.ai   { border-top: 3px solid var(--qa2); }
+  .explainer .ebox .tag {
+    font-size: 10.5px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase;
+    display: inline-block; padding: 3px 10px; border-radius: 999px; margin-bottom: 10px;
+  }
+  .explainer .ebox.kfra .tag { background: rgba(167,139,250,0.13); color: var(--accent-2); border: 1px solid rgba(167,139,250,0.32); }
+  .explainer .ebox.ai   .tag { background: rgba(56,189,248,0.13); color: var(--qa2);     border: 1px solid rgba(56,189,248,0.32); }
+  .explainer .ebox h4 { font-size: 17px; font-weight: 800; letter-spacing: -0.015em; margin-bottom: 8px; }
+  .explainer .ebox p { font-size: 13.5px; color: var(--muted); line-height: 1.55; margin: 0; }
+  .explainer .ebox p strong { color: var(--text); font-weight: 600; }
+
+  /* BUCKET TLDR (plain English summary in each card) */
+  .bucket .tldr {
+    background: rgba(255,255,255,0.025);
+    border: 1px solid var(--border); border-left: 3px solid var(--accent-2);
+    border-radius: 10px; padding: 12px 16px; margin-bottom: 18px;
+    font-size: 13.5px; color: var(--text); line-height: 1.55;
+  }
+  .bucket .tldr strong { color: var(--accent-2); font-weight: 700; }
+
+  /* FINAL VERDICT · one roof */
+  .final-roof {
+    margin-top: 12px;
+    background: linear-gradient(135deg, rgba(167,139,250,0.13), rgba(56,189,248,0.04));
+    border: 1px solid rgba(167,139,250,0.40);
+    border-radius: 20px;
+    padding: 38px 42px;
+  }
+  .final-roof .ftag {
+    display: inline-block;
+    padding: 4px 12px; border-radius: 999px;
+    font-size: 10.5px; font-weight: 700; letter-spacing: 0.18em; text-transform: uppercase;
+    background: rgba(74,222,128,0.14); color: var(--green); border: 1px solid rgba(74,222,128,0.34);
+    margin-bottom: 16px;
+  }
+  .final-roof h2 {
+    font-size: clamp(26px, 3vw, 38px); font-weight: 800; letter-spacing: -0.025em; line-height: 1.15;
+    margin-bottom: 18px;
+  }
+  .final-roof h2 .gr { background: linear-gradient(135deg, #fff 0%, #a78bfa 55%, #38bdf8 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .final-roof p {
+    color: var(--muted); font-size: 15px; line-height: 1.62;
+    max-width: 880px; margin-bottom: 14px;
+  }
+  .final-roof p:last-child { margin-bottom: 0; }
+  .final-roof p strong { color: var(--text); font-weight: 600; }
+
+  /* EXECUTIVE SUMMARY */
+  .exec {
+    background: linear-gradient(135deg, rgba(167,139,250,0.13), rgba(56,189,248,0.04));
+    border: 1px solid rgba(167,139,250,0.38);
+    border-radius: 18px; padding: 30px 34px; margin-bottom: 44px;
+  }
+  .exec .tag { display: inline-block; padding: 4px 12px; border-radius: 999px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; background: rgba(74,222,128,0.15); color: var(--green); border: 1px solid rgba(74,222,128,0.35); margin-bottom: 14px; }
+  .exec h2 { font-size: clamp(22px, 2.4vw, 30px); font-weight: 800; letter-spacing: -0.02em; line-height: 1.18; margin-bottom: 14px; }
+  .exec h2 .gr { background: linear-gradient(135deg, #fff 0%, #a78bfa 60%, #38bdf8 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .exec p.summary { color: var(--muted); font-size: 14.5px; line-height: 1.6; margin-bottom: 20px; max-width: 920px; }
+  .exec-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .exec-cell { background: rgba(255,255,255,0.04); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+  .exec-cell .lab { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--accent); margin-bottom: 8px; }
+  .exec-cell .v { font-size: 14px; color: var(--text); line-height: 1.5; font-weight: 600; }
+  .exec-cell .v small { display: block; color: var(--muted); font-weight: 400; font-size: 12.5px; margin-top: 4px; }
+
+  /* WHAT HAPPENS NEXT */
+  .next {
+    margin-top: 50px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px; padding: 30px 34px;
+  }
+  .next h3 { font-size: 21px; font-weight: 800; letter-spacing: -0.02em; margin-bottom: 6px; }
+  .next .sub { color: var(--muted); font-size: 13.5px; margin-bottom: 18px; }
+  .next-rows { display: grid; gap: 10px; }
+  .nrow {
+    display: grid; grid-template-columns: auto 1fr auto auto; gap: 14px; align-items: center;
+    padding: 12px 14px; background: rgba(255,255,255,0.025); border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+  .nrow .step-n { width: 26px; height: 26px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), var(--qa2)); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 12px; color: #0b0d18; flex-shrink: 0; }
+  .nrow .what { font-size: 13.5px; color: var(--text); }
+  .nrow .what strong { color: var(--text); font-weight: 700; }
+  .nrow .what small { color: var(--muted); display: block; margin-top: 2px; font-size: 12px; }
+  .nrow .effort, .nrow .owner { font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: 999px; white-space: nowrap; }
+  .nrow .effort.small { background: rgba(74,222,128,0.10); color: var(--green); border: 1px solid rgba(74,222,128,0.28); }
+  .nrow .effort.med   { background: rgba(251,191,36,0.10); color: var(--yellow); border: 1px solid rgba(251,191,36,0.28); }
+  .nrow .owner { background: rgba(167,139,250,0.10); color: var(--accent-2); border: 1px solid rgba(167,139,250,0.28); }
+  @media (max-width: 800px) {
+    .exec-grid { grid-template-columns: 1fr 1fr; }
+    .nrow { grid-template-columns: auto 1fr; gap: 10px; }
+    .nrow .effort, .nrow .owner { grid-column: 2; justify-self: start; margin-top: 4px; }
+  }
+
+  /* FINAL TAKEAWAY */
+  .final {
+    margin-top: 50px;
+    background: linear-gradient(135deg, rgba(74,222,128,0.10), rgba(56,189,248,0.04));
+    border: 1px solid rgba(74,222,128,0.30);
+    border-radius: 18px; padding: 32px 38px;
+  }
+  .final h3 { font-size: 22px; font-weight: 800; letter-spacing: -0.022em; margin-bottom: 12px; }
+  .final h3 .gr { background: linear-gradient(135deg, var(--green), var(--qa2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .final p { color: var(--muted); font-size: 14px; line-height: 1.62; margin-bottom: 10px; }
+  .final p:last-child { margin-bottom: 0; }
+  .final p strong { color: var(--text); font-weight: 600; }
+  .final ul { color: var(--muted); margin: 8px 0 12px 22px; font-size: 13.5px; }
+  .final li { margin-bottom: 5px; }
+
+  /* FOOTER */
+  footer {
+    margin-top: 60px; padding: 18px 5vw;
+    border-top: 1px solid var(--border);
+    font-size: 11.5px; color: var(--dim);
+    display: flex; justify-content: space-between;
+  }
+
+  @media (max-width: 980px) {
+    .inv, .gaps { grid-template-columns: 1fr; }
+    .verdict-table th, .verdict-table td { font-size: 12.5px; padding: 11px 14px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- TOPBAR -->
+<div class="topbar">
+  <div class="eyebrow">Annotet Pulse · Left-panel section audit · v2</div>
+  <div class="meta">
+    <span><span class="dot"></span>Full QA2 regression</span>
+    <span><span class="dot"></span>2026-05-14</span>
+  </div>
+</div>
+
+<div class="wrap">
+
+  <!-- EXPLAINER · What are these two sections? -->
+  <section>
+    <h2 class="sec">First, what are we even comparing?</h2>
+    <p class="sec-sub">At the bottom of every query's left panel, Pulse renders two stacked sections. This report decides which one stays.</p>
+    <div class="explainer">
+      <div class="ebox kfra">
+        <span class="tag">Section 1</span>
+        <h4>Key Findings &amp; Recommended Actions (KFRA)</h4>
+        <p>A list of <strong>findings</strong> drawn directly from the tool data &mdash; each one a short narrative card with a priority badge. Sometimes it names specific items (a Jira ticket, a sprint story, a code module). Sometimes it just restates a number the right panel already shows.</p>
+      </div>
+      <div class="ebox ai">
+        <span class="tag">Section 2</span>
+        <h4>AI Insights</h4>
+        <p>A list of <strong>AI-written recommendations</strong> sitting just below KFRA &mdash; usually 4&ndash;6 cards with embedded action buttons (<em>Create Jira</em>, <em>Take Action</em>, <em>Engineer Runbooks</em>) and small "Current vs Target" metric chips. Tells you what to do next, not just what's wrong.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- VERDICT TABLE -->
+  <section>
+    <h2 class="sec">Verdict at a glance</h2>
+    <p class="sec-sub">Per-bucket recommendation after the item-level inspection. Detailed evidence below.</p>
+    <table class="verdict-table">
+      <thead>
+        <tr>
+          <th style="width: 20%">Bucket</th>
+          <th style="width: 22%">Verdict</th>
+          <th>Why</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="name">Sonarqube</td>
+          <td><span class="pill keep-ai">Keep AI Insights</span></td>
+          <td>KFRA's unique value (LOC counts, named modules) is partly recoverable in right-panel tiles. AI Insights uniquely flags <strong>data-integrity problems</strong> — that "good" SonarQube numbers are actually unscanned. Load-bearing.</td>
+        </tr>
+        <tr>
+          <td class="name">Jira</td>
+          <td><span class="pill keep-both">Keep Both</span></td>
+          <td>KFRA is the only surface that names <strong>specific Jira tickets with SLA windows</strong> (<code>QC-2153 within 24h</code>). AI Insights uniquely carries <strong>Current → Target chips</strong> (0% → 15-20%). Different roles.</td>
+        </tr>
+        <tr>
+          <td class="name">Statuspage</td>
+          <td><span class="pill keep-both">Keep Both (conditional)</span></td>
+          <td>KFRA carries <strong>per-severity MTTR tables, anomaly callouts, AEC-IDs and vendor lists</strong> not visible elsewhere. AI Insights is the <strong>only commentary on "Not Configured"</strong> apps. De-dup redundant KFRA headlines.</td>
+        </tr>
+        <tr>
+          <td class="name">Datadog</td>
+          <td><span class="pill keep-ai">Keep AI Insights</span></td>
+          <td><strong>Neither section names endpoints</strong> — both stay at app/date granularity. Many titles are duplicated verbatim. AI Insights uniquely has Current/Target/Trend metric chips.</td>
+        </tr>
+        <tr>
+          <td class="name">Sprint Data</td>
+          <td><span class="pill keep-both">Keep Both</span></td>
+          <td>KFRA is the <strong>only surface in the entire view</strong> that names sprint stories with status badges (<code>CC-3304</code>, <code>CL-3344</code>, <code>SP-3211</code>). AI Insights brings forward-looking program names. Different layers.</td>
+        </tr>
+        <tr>
+          <td class="name">Snyk</td>
+          <td><span class="pill keep-ai">Keep AI Insights</span></td>
+          <td><strong>Neither section names packages, CVEs, or versions</strong> — both stay at trend-narrative level ("Significant Spike"). AI Insights uniquely has the "Take Action" button.</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- ============================ -->
+  <!-- BUCKET DEEP-DIVES -->
+  <!-- ============================ -->
+
+  <section>
+    <h2 class="sec">Bucket-by-bucket detail</h2>
+    <p class="sec-sub">For each tool integration: what KFRA shows, what AI Insights shows, the item-level gaps, and what the team would lose if either section were removed.</p>
+
+    <!-- ========== SONARQUBE ========== -->
+    <div class="bucket">
+      <div class="head">
+        <div class="name">Sonarqube</div>
+        <div class="meta">10 apps · 4 query types · QA2 + PROD</div>
+      </div>
+      <p class="verdict"><strong>Verdict:</strong> <span class="pill keep-ai">Keep AI Insights</span> &mdash; AI Insights is the only surface flagging data-integrity problems. KFRA's unique items (LOC counts, named modules) are largely duplicated by right-panel tiles and partially recoverable by enriching those tiles.</p>
+
+      <div class="tldr">In one line: <strong>KFRA tells the user "your code is great"; AI Insights tells them "those numbers come from a broken scanner — don't trust them".</strong> Without AI Insights, dev leads will misread bad data as good code.</div>
+
+      <div class="inv">
+        <div class="col kfra">
+          <h4>What KFRA shows</h4>
+          <ul>
+            <li><strong>Finding cards with priority badges</strong> &mdash; e.g. <em>"Zero Code Coverage Across Entire Project"</em> tagged CRITICAL.</li>
+            <li><strong>Hard numbers in the card text</strong> &mdash; <code>70,901 Lines</code>, <code>549 Code Smells</code>, <code>26 Bugs</code>, <code>Three Projects with 0.0%</code> coverage.</li>
+            <li><strong>Named file paths and modules</strong> &mdash; <code>Bookfairs/Content/Frontend</code>, <code>Console Schedule</code>. (No other section names them.)</li>
+            <li><strong>A "do this" button next to each finding</strong> &mdash; e.g. <em>"Initiate Maintainability and Security Audit for Java"</em>.</li>
+          </ul>
+        </div>
+        <div class="col ai">
+          <h4>What AI Insights shows</h4>
+          <ul>
+            <li><strong>Data-integrity warnings KFRA never raises</strong> &mdash; <em>"False Sense of Security from Zero Vulnerabilities"</em>, <em>"Critical Lack of Code Coverage Data"</em>, <em>"Critical SonarQube Configuration Issue"</em>. Says: <em>"the underlying scanner isn't returning real data."</em></li>
+            <li><strong>Scanner / tooling fix recommendations</strong> &mdash; <em>"Verify SonarQube Integration"</em>, <em>"Enable Comprehensive Code Scanning"</em>. KFRA never recommends fixing the scanner.</li>
+            <li><strong>Tiny "goal" chips</strong> on every card &mdash; <code>Alert Threshold: 80%</code>, <code>Triage Window: 24h</code>, <code>Period: 4 weeks</code>. KFRA doesn't carry those.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="b-verdict">
+        <span class="lab ai">Ship this — drop KFRA</span>
+        Here's why the team should be comfortable: on 6 of 10 apps, KFRA prints <em>"A maintainability"</em>, <em>"A reliability"</em>, <em>"Excellent"</em> &mdash; telling readers the project is healthy. AI Insights flags that those numbers come from <strong>an unscanned project</strong>. Drop AI Insights and keep KFRA, and dev leads will read broken integrations as clean code. The numeric ratings KFRA cites are already on the right-panel tiles two inches away. <strong>The only real loss is the absolute LOC count and the named module paths</strong> &mdash; pipe those into the right-panel Code Quality tile next sprint and we recover ~80% of KFRA's unique signal. Cleaner UI, safer reading, nothing material lost.
+      </div>
+    </div>
+
+    <!-- ========== JIRA ========== -->
+    <div class="bucket">
+      <div class="head">
+        <div class="name">Jira</div>
+        <div class="meta">9 apps · 5 query types (defects, open defects, production defects, functional quality posture) · QA2 + PROD</div>
+      </div>
+      <p class="verdict"><strong>Verdict:</strong> <span class="pill keep-both">Keep Both</span> &mdash; KFRA names specific Jira tickets with SLA windows; AI Insights brings Current → Target improvement chips. The two carry genuinely different signals.</p>
+
+      <div class="tldr">In one line: <strong>KFRA tells the dev lead "fix <em>this</em> ticket by tomorrow"; AI Insights tells the team "shift your backlog rate from 0% to 20% next quarter".</strong> Different time horizons. Different audiences. Both load-bearing.</div>
+
+      <div class="inv">
+        <div class="col kfra">
+          <h4>What KFRA shows</h4>
+          <ul>
+            <li><strong>Specific Jira ticket IDs in the action text</strong> &mdash; <em>"Resolve <code>QC-2153</code> within 24 hours"</em>, <em>"Resolve <code>OLE-1234</code> within 24 hours"</em>, <em>"Resolve <code>MS-1234</code> within 48 hours"</em>. <strong>Only place on the page that names a specific ticket.</strong></li>
+            <li><strong>Concrete SLA windows</strong> &mdash; <code>within 24 hours</code>, <code>within 48 hours</code> &mdash; tied to that ticket.</li>
+            <li><strong>Single-ticket finding cards</strong> &mdash; <em>"Blocker Defect in QA Requires Immediate Resolution"</em>.</li>
+            <li><strong>"Foundational" gating cards</strong> for apps with no Jira history yet (AEM Corp, Enterprise, SCHL CMDM) &mdash; flags like <code>Severity Tagged = 0%</code>.</li>
+          </ul>
+        </div>
+        <div class="col ai">
+          <h4>What AI Insights shows</h4>
+          <ul>
+            <li><strong>"Current → Target" chips on every card</strong> &mdash; e.g. <code>Backlog Resolution Rate 0% → 20%</code>, <code>Sprint Capacity 0% → 15%</code>. <strong>Only place quantified targets show up.</strong></li>
+            <li><strong>Process-level pattern cards</strong> &mdash; <em>"Chronic Defect Carry-Over"</em>, <em>"Defect Triage Daily Standups"</em>. Spans multiple sprints, not single tickets.</li>
+            <li><strong>~6 dense cards per response</strong> (vs KFRA's typical 3&ndash;4).</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="b-verdict both">
+        <span class="lab both">Keep both — they answer different questions</span>
+        Don't drop either. KFRA is the <strong>only thing on the entire page that names a specific Jira ticket</strong> &mdash; <em>"Resolve QC-2153 within 24 hours"</em>. Remove it and the dev lead loses a single-click handle on which defect to chase. AI Insights is the only thing that <strong>quantifies the improvement target</strong> &mdash; <em>"backlog resolution rate 0% → 20%"</em>. Remove that and the team loses what it's working toward. The two sections aren't duplicates &mdash; they answer different questions: <em>"what should I do today"</em> vs <em>"where should we be in a quarter"</em>. The ~50% thematic overlap is a small price for the unique value each side carries. <strong>If pushed to one, keep KFRA</strong> &mdash; ticket-level prompts can't be re-derived from any other surface.
+      </div>
+    </div>
+
+    <!-- ========== STATUSPAGE ========== -->
+    <div class="bucket">
+      <div class="head">
+        <div class="name">Statuspage</div>
+        <div class="meta">8 apps · 5 query types (uptime, incidents, MTTA, MTTR, emergency change requests) · QA2 + PROD</div>
+      </div>
+      <p class="verdict"><strong>Verdict:</strong> <span class="pill keep-both">Keep Both (conditional)</span> &mdash; KFRA carries severity-broken MTTR tables, anomaly findings and vendor lists not visible elsewhere. AI Insights is the only commentary when status is "Not Configured". De-duplicate the redundant KFRA headlines that just restate right-panel tiles.</p>
+
+      <div class="tldr">In one line: <strong>Keep both, but trim the KFRA cards that just repeat the right-panel tile.</strong> Some KFRA cards add real detail (severity breakdowns, anomaly callouts); others just say <em>"Uptime is 100%"</em> when the tile two inches away already says that. Cut the parrots, keep the analysts.</div>
+
+      <div class="inv">
+        <div class="col kfra">
+          <h4>What KFRA shows</h4>
+          <ul>
+            <li><strong>MTTR broken out by severity</strong> &mdash; e.g. <code>Critical/High 1d 2h</code>, <code>Low 6h</code>, <code>95th Percentile 3d 4h</code>. The right-panel tile only shows the rolled-up number.</li>
+            <li><strong>Anomaly callouts</strong> &mdash; <em>"Investigate 8-Minute MTTR Anomaly"</em>. Flags a contradiction between the tile (0 mins) and the underlying record (8 min spike).</li>
+            <li><strong>Ticket-style IDs for findings</strong> &mdash; <code>AEC-001</code>, <code>AEC-002</code>. Lets teams track a finding like a ticket.</li>
+            <li><strong>Named change-request scenarios</strong> &mdash; e.g. <em>"Lyrasis ChangeMint ECR Pi Day"</em>. Not visible anywhere else on the page.</li>
+            <li><strong>Headline cards that just restate the right-panel tile</strong> &mdash; <em>"Consistent High Availability"</em> = the <code>Uptime 100%</code> tile. These are the ones to cut.</li>
+          </ul>
+        </div>
+        <div class="col ai">
+          <h4>What AI Insights shows</h4>
+          <ul>
+            <li><strong>Still renders even when the integration is "Not Configured"</strong> &mdash; KFRA disappears in that case; AI Insights is the only commentary left. Without it those queries return a blank panel.</li>
+            <li><strong>"Engineer Runbooks" / "Create Recovery Playbooks" / "Implement Chaos Drills" buttons</strong> on every card. KFRA's CTAs are navigation only ("View KPIs").</li>
+            <li><strong>Forward-looking themes</strong> KFRA doesn't carry &mdash; <em>"Chaos Engineering Practice"</em>, <em>"Game Day Simulations"</em>, <em>"Alert Tuning Workshop"</em>.</li>
+            <li><strong>Alert-fatigue framing</strong> &mdash; e.g. <em>"High Alerts, Zero Incidents: Potential Fatigue"</em>.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="b-verdict both">
+        <span class="lab both">Keep both — but trim the duplicate KFRA cards</span>
+        Don't ship a wholesale removal, but do trim. Half of KFRA's cards just paraphrase the right-panel tile sitting two inches away &mdash; <em>"Consistent High Availability"</em> = the <code>100% Uptime</code> tile, <em>"Zero Incidents Reported"</em> = the <code>0 Production Incidents</code> tile. <strong>Cut those duplicate headlines.</strong> Keep the structured KFRA cards that carry the <strong>per-severity MTTR table, the anomaly callouts (Investigate 8-Minute MTTR Anomaly), AEC-numbered findings, and vendor scenario lists</strong> &mdash; none of that is anywhere else on the page. Keep AI Insights entirely because it's the only commentary that renders when an app is "Not Configured" (5 of every 27 queries) &mdash; without it, those queries return a blank left panel. Net result: lighter UI, no information loss, fewer "why is this dashboard showing me the same thing twice" tickets from users.
+      </div>
+    </div>
+
+    <!-- ========== DATADOG ========== -->
+    <div class="bucket">
+      <div class="head">
+        <div class="name">Datadog</div>
+        <div class="meta">9 apps · latency &amp; page-load queries · QA2 + PROD</div>
+      </div>
+      <p class="verdict"><strong>Verdict:</strong> <span class="pill keep-ai">Keep AI Insights</span> &mdash; <strong>Neither section names specific endpoints</strong> &mdash; that detail isn't on the left panel. Many titles are duplicated verbatim. AI Insights uniquely carries Current/Target/Trend metric chips.</p>
+
+      <div class="tldr">In one line: <strong>Both sections say nearly the same thing in slightly different words.</strong> Drop the duplicate, keep the one with the structured numbers (AI Insights).</div>
+
+      <div class="inv">
+        <div class="col kfra">
+          <h4>What KFRA shows</h4>
+          <ul>
+            <li><strong>4&ndash;6 finding cards with severity badges</strong> (<code>CRITICAL</code> / <code>HIGH PRIORITY</code> / <code>OPPORTUNITY</code>) and a "View Details" button.</li>
+            <li><strong>Diagnostic titles</strong> &mdash; <em>"Critical Weekly Latency Spike Detected"</em>, <em>"Dramatic Day-over-Day Latency Jump"</em>.</li>
+            <li><strong>Investigation tasks</strong> &mdash; <em>"Conduct Root Cause Analysis for Latency Spike"</em>, <em>"Analyze Code &amp; Deployment Changes (date range)"</em>.</li>
+            <li><strong>Aggregate numbers in card body</strong> &mdash; <code>weekly P95 7.40s</code>, <code>spike to 13.16s on 08/05</code>. No specific endpoint names appear anywhere.</li>
+          </ul>
+        </div>
+        <div class="col ai">
+          <h4>What AI Insights shows</h4>
+          <ul>
+            <li><strong>The same titles as KFRA</strong> &mdash; <em>"Critical Weekly Latency Spike Detected"</em>, <em>"Dramatic Day-over-Day Latency Jump"</em> appear word-for-word in both sections on most queries.</li>
+            <li><strong>Structured "Current / Target / Trend" chips</strong> KFRA doesn't have &mdash; <code>Avg Wkly Latency: 871ms</code>, <code>Peak Daily: 1.24s</code>, <code>Trend: Worsening</code>.</li>
+            <li><strong>Positive-pattern cards</strong> KFRA lacks &mdash; <em>"Successful Page Load Improvement Period"</em>.</li>
+            <li><strong>Strategy-level cards</strong> &mdash; <em>"Implement Proactive Regression-Prevention Strategy"</em>.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="b-verdict">
+        <span class="lab ai">Ship this — drop KFRA</span>
+        We assumed KFRA carried endpoint-level latency detail. <strong>It doesn't.</strong> Across every Datadog screenshot we captured, neither section names a single endpoint or service route &mdash; both stay at app-level aggregates ("weekly P95 7.40s", "spike to 13.16s on 08/05"). ~70% of card titles appear <strong>verbatim in both sections</strong> &mdash; <em>"Critical Weekly Latency Spike Detected"</em> is identical text in KFRA and AI Insights. AI Insights uniquely carries the structured Current/Target/Trend chips that turn "we have a problem" into "we have an 871ms problem with a 500ms target". KFRA's only differentiator &mdash; the CRITICAL/HIGH PRIORITY/OPPORTUNITY severity badges &mdash; can port onto AI Insights cards as a chip variant in one sprint. <strong>Where endpoint detail does exist, it's in the Analysis paragraph block above both sections</strong>, which survives untouched. Half the duplicate cards gone, structured numbers stay.
+      </div>
+    </div>
+
+    <!-- ========== SPRINTDATA ========== -->
+    <div class="bucket">
+      <div class="head">
+        <div class="name">Sprint Data</div>
+        <div class="meta">7 apps · sprint-data queries · QA2 + PROD</div>
+      </div>
+      <p class="verdict"><strong>Verdict:</strong> <span class="pill keep-both">Keep Both</span> &mdash; KFRA is the only surface in the entire view that names sprint stories with status badges. AI Insights brings forward-looking program names and metric chips. Different layers.</p>
+
+      <div class="tldr">In one line: <strong>KFRA names the actual sprint tickets in flight; AI Insights names the programs the team should run next quarter.</strong> Scrum Masters need the first; engineering managers need the second.</div>
+
+      <div class="inv">
+        <div class="col kfra">
+          <h4>What KFRA shows</h4>
+          <ul>
+            <li><strong>Real sprint story IDs with status badges</strong> &mdash; <code>CC-3304</code>, <code>CL-3344</code>, <code>SP-3211</code>, dozens more. <strong>Only place on the entire view that names sprint stories.</strong> The right panel only has aggregate metrics.</li>
+            <li><strong>Cards tagged "RECOMMENDED"</strong> with imperative titles and analysis.</li>
+            <li><strong>Targets / Key Metrics / Stories sub-lists</strong> beneath each card &mdash; e.g. <em>"Unallocated Work Categories"</em> with a list of affected story IDs.</li>
+            <li><strong>Per-team named callouts</strong> &mdash; <em>"Address Past Unloved Reviews on 'SP-3211'"</em>, <em>"Custom Retrospective on Onboarding Cycles"</em>.</li>
+          </ul>
+        </div>
+        <div class="col ai">
+          <h4>What AI Insights shows</h4>
+          <ul>
+            <li><strong>4&ndash;6 strategic advisory cards</strong> &mdash; <em>"High Productivity, Stable Velocity"</em>, <em>"Critical Commitment and Data Gap"</em>. No ticket IDs.</li>
+            <li><strong>Named "programs" the team should run</strong> &mdash; <em>"Velocity Recovery Program"</em>, <em>"Capacity Buffer Pullout"</em>, <em>"Establish Cost Governance &amp; Training"</em>.</li>
+            <li><strong>Action buttons on every card</strong> &mdash; <em>"View Detail"</em>, <em>"Take Action"</em>, <em>"More Insights"</em>.</li>
+            <li><strong>Process-level recommendations</strong> &mdash; <em>"Implement Capacity-Based Planning"</em>, <em>"Implement TKDD Capacity Allocation Policy"</em>.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="b-verdict both">
+        <span class="lab both">Keep both — drop neither</span>
+        Keep both &mdash; and don't be tempted to drop KFRA to look consistent with Sonarqube. KFRA names <strong>every sprint ticket on this entire view</strong> &mdash; CC-3304, SP-3211, DP-9023. The right panel shows aggregate metrics only (X points up/down, 5-sprint chart) &mdash; <strong>no story IDs anywhere else</strong>. Drop KFRA and Scrum Masters lose the only handle on which work is in flight. AI Insights brings the programs the team should run (<em>"Velocity Recovery Program"</em>, <em>"Capacity Buffer Pullout"</em>) and the metric chips KFRA doesn't have &mdash; drop AI and engineering managers lose the strategic layer. Overlap between the two is minimal (1-2 cards per app on capacity allocation). <strong>If forced to one, keep KFRA</strong> &mdash; the strategic AI cards are template-generated and repeat across apps (<em>"High-Risk Feature Work Burden"</em> shows up in 3 apps), so they're reusable elsewhere; story-level traceability isn't.
+      </div>
+    </div>
+
+    <!-- ========== SNYK ========== -->
+    <div class="bucket">
+      <div class="head">
+        <div class="name">Snyk</div>
+        <div class="meta">9 apps · vulnerability dependencies queries · QA2 + PROD</div>
+      </div>
+      <p class="verdict"><strong>Verdict:</strong> <span class="pill keep-ai">Keep AI Insights</span> &mdash; <strong>Neither section names packages, CVEs or versions</strong> &mdash; both stay at trend-narrative level. The earlier "package-level inventory" rationale doesn't survive a full-data inspection.</p>
+
+      <div class="tldr">In one line: <strong>We thought KFRA listed the actual broken libraries. It doesn't &mdash; neither section does.</strong> Both describe vulnerability trends in nearly identical words. Drop the duplicate; AI Insights has the only "Take Action" button.</div>
+
+      <div class="inv">
+        <div class="col kfra">
+          <h4>What KFRA shows</h4>
+          <ul>
+            <li><strong>Finding cards with severity chips</strong> on the right edge &mdash; <code>High Risk</code> red, <code>Medium</code> orange.</li>
+            <li><strong>Trend-level titles only</strong> &mdash; <em>"Significant Number of High Severity Vulnerabilities"</em>, <em>"Resolution of 50 High Vulnerabilities"</em>, <em>"Leverage Fixable Versions for Efficient Remediation"</em>.</li>
+            <li><strong>No package names anywhere</strong> &mdash; e.g. <code>log4j-core 2.14.x</code> never appears. No CVE IDs. No version strings. Looked across every screenshot.</li>
+            <li><strong>No action button on any card</strong> &mdash; only text + chips.</li>
+          </ul>
+        </div>
+        <div class="col ai">
+          <h4>What AI Insights shows</h4>
+          <ul>
+            <li><strong>Green "Take Action" button on every card</strong> &mdash; the only action affordance in either section.</li>
+            <li><strong>Even more generic titles than KFRA</strong> &mdash; <em>"Integrate Advanced DAST/SAST"</em>, <em>"Sustained High Code Quality and Zero Technical Debt"</em>. About process, not specific vulnerabilities.</li>
+            <li><strong>No package names either</strong> &mdash; AI Insights stays at the same trend level KFRA does.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="b-verdict">
+        <span class="lab ai">Ship this — drop KFRA</span>
+        We assumed KFRA was where vulnerable packages, CVE IDs and pinned versions appeared. <strong>It isn't.</strong> Across every Snyk screenshot we captured, neither section names a single package, version, or CVE &mdash; both stay at the same trend-narrative level (<em>"Significant Spike in High-Severity Vulnerabilities"</em>). The two sections describe the same signals in different voices: KFRA = retrospective ("what happened"), AI Insights = prescriptive ("what to do"). AI Insights uniquely carries the <strong>green "Take Action" button</strong> &mdash; KFRA has no action affordance at all. We don't lose package-level data because KFRA didn't have it; we drop the duplicate and keep the actionable. <strong>One caveat for the roadmap conversation</strong>: if the team intends KFRA to eventually name packages/CVEs (which would be its natural value-add), keep it as a placeholder. If the data layer stays at trend-level, drop it.
+      </div>
+    </div>
+
+  </section>
+
+  <!-- FINAL VERDICT · one roof -->
+  <section>
+    <div class="final-roof">
+      <span class="ftag">Final verdict</span>
+      <h2>Keep both &mdash; <span class="gr">but bring them under one roof.</span></h2>
+      <p>The bucket-by-bucket evidence pulls in two directions. Some tools clearly only need AI Insights; others can't live without what KFRA names. Picking one and dropping the other anywhere on the dashboard always loses something real, somewhere.</p>
+      <p>One roof. One section. Whatever signal the tool has worth surfacing, surface it once &mdash; not twice in two different voices stacked on top of each other.</p>
+    </div>
+  </section>
+
+</div>
+
+<footer>
+  <span>Annotet Pulse &middot; Left-panel section audit</span>
+  <span>Full QA2 regression &middot; 2026-05-14</span>
+</footer>
+
+</body>
+</html>

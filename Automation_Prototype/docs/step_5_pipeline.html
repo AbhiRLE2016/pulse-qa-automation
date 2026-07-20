@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<title>05 · The Pipeline — Annotet Pulse</title>
+<style>
+  :root { --bg-0:#06070d; --surface:rgba(255,255,255,0.04); --border:rgba(255,255,255,0.10); --text:#f1f3f9; --muted:#8b93a8; --accent:#a78bfa; --qa2:#38bdf8; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg-0); color: var(--text); font-family: -apple-system, "Segoe UI", system-ui, sans-serif; height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
+  body::before { content:''; position: fixed; inset: 0; z-index: -1; background: radial-gradient(circle at 15% 20%, rgba(167,139,250,0.18), transparent 45%), radial-gradient(circle at 85% 80%, rgba(56,189,248,0.13), transparent 50%); }
+  .topbar { padding: 16px 5vw; display:flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); }
+  .back { color: var(--muted); text-decoration: none; font-size: 13px; transition: color 0.2s; }
+  .back:hover { color: var(--accent); }
+  .stepind { font-size: 11px; letter-spacing: 0.2em; color: var(--accent); font-weight: 700; text-transform: uppercase; }
+  main { flex: 1; padding: 22px 5vw; display:flex; flex-direction: column; justify-content: center; overflow: hidden; }
+  .eyebrow { color: var(--accent); font-size: 11px; letter-spacing: 0.22em; font-weight: 700; text-transform: uppercase; margin-bottom: 8px; }
+  h1 { font-size: clamp(30px, 4.2vw, 52px); font-weight: 800; line-height: 1.05; letter-spacing: -0.03em; margin-bottom: 10px; }
+  h1 .gr { background: linear-gradient(135deg, #fff 0%, #a78bfa 60%, #38bdf8 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .lede { font-size: 14.5px; color: var(--muted); max-width: 820px; margin-bottom: 24px; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; counter-reset: stepctr; }
+  .step { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 22px 20px 18px; position: relative; transition: transform 0.2s, border-color 0.2s; }
+  .step:hover { transform: translateY(-3px); border-color: rgba(167,139,250,0.40); }
+  .step::before { content: counter(stepctr); counter-increment: stepctr; position: absolute; top: -12px; left: 18px; background: linear-gradient(135deg, var(--accent), var(--qa2)); color: #fff; font-weight: 800; font-size: 12.5px; width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 12px rgba(167,139,250,0.40); }
+  .step .ic { font-size: 22px; margin-bottom: 8px; }
+  .step .ttl { font-weight: 700; font-size: 15px; margin-bottom: 4px; }
+  .step .ds { font-size: 12px; color: var(--muted); line-height: 1.45; }
+  footer { padding: 13px 5vw; border-top: 1px solid var(--border); display: flex; justify-content: space-between; font-size: 12.5px; }
+  footer a { color: var(--muted); text-decoration: none; transition: color 0.2s; }
+  footer a:hover { color: var(--accent); }
+</style></head>
+<body>
+<div class="topbar">
+  <a class="back" href="Demo_Workspace_Overview.html">&larr; Back to overview</a>
+  <div class="stepind">CHAPTER 05 OF 09</div>
+</div>
+<main>
+  <div class="eyebrow">CHAPTER 05</div>
+  <h1>The 8-step pipeline</h1>
+  <div class="grid">
+    <div class="step"><div class="ic">&#x1F3E0;</div><div class="ttl">Navigate</div><div class="ds">Reset to Pulse home; re-authenticate Okta if the session expired mid-run.</div></div>
+    <div class="step"><div class="ic">&#x270D;&#xFE0F;</div><div class="ttl">Submit</div><div class="ds">Type the exact query text into the chat box and press Enter.</div></div>
+    <div class="step"><div class="ic">&#x23F3;</div><div class="ttl">Wait for AI</div><div class="ds">Poll through Understanding / Fetching / Analysing phases &mdash; up to 2 minutes.</div></div>
+    <div class="step"><div class="ic">&#x1F501;</div><div class="ttl">Recover errors</div><div class="ds">Detect client error; refresh and retry up to 3 times before giving up.</div></div>
+    <div class="step"><div class="ic">&#x1F4CA;</div><div class="ttl">Render charts</div><div class="ds">Network-idle gate plus an extra cushion for heavy security graphs.</div></div>
+    <div class="step"><div class="ic">&#x1F4D1;</div><div class="ttl">Extract data</div><div class="ds">Pull numbers, RAG colours, recharts legends from the dashboard panel.</div></div>
+    <div class="step"><div class="ic">&#x1F4F8;</div><div class="ttl">Multi-scroll</div><div class="ds">Capture every viewport &mdash; left and right panels scrolled independently.</div></div>
+    <div class="step"><div class="ic">&#x2705;</div><div class="ttl">Audit + write</div><div class="ds">Contradiction matrix runs; status assigned; Excel + HTML persisted to disk.</div></div>
+  </div>
+</main>
+<footer>
+  <a href="step_4_architecture.html">&larr; Data flow</a>
+  <a href="Demo_Workspace_Overview.html">Overview</a>
+  <a href="step_6_cadence.html">Next &middot; Two cadences &rarr;</a>
+</footer>
+</body></html>

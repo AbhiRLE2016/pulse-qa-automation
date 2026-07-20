@@ -1,0 +1,10 @@
+# Phase 1 — StatusPage incidents + OpsGenie regression
+# Each "for <app>" template auto-expands to all 36 apps in apps.txt
+# Resulting queries: 3 × 36 = 108 per env
+
+# ===== Statuspage =====
+Incidents for state program
+
+# ===== Opsgenie =====
+Mtta for fusion
+Mttr for wmi
